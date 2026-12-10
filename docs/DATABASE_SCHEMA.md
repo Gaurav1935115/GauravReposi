@@ -14,6 +14,7 @@ Version 0.1 · 2026-12-10 · Proposed. Two stores: **Postgres** (operational, tr
 | `permissions` | id, key (e.g. `actions.approve.ads_budget`) |
 | `role_permissions` | role_id, permission_id |
 | `user_brand_roles` | user_id, brand_id, role_id — a user can be admin on one brand and viewer on another |
+| `sessions` | token_hash (SHA-256 of cookie token, PK), user_id, csrf_token, created_at, expires_at, ip, user_agent |
 | `api_tokens` | id, user_id, hashed_token, scopes[], expires_at |
 
 ### Integration hub
