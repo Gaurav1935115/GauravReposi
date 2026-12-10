@@ -1,0 +1,10 @@
+mos:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: "<gcp-project-id>"
+      dataset: mos_dev
+      location: US
+      maximum_bytes_billed: 10000000000  # 10 GB guardrail per query

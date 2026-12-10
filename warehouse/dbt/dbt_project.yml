@@ -1,0 +1,9 @@
+name: mos
+version: "0.1.0"
+profile: mos
+model-paths: ["models"]
+models:
+  mos:
+    staging: { +materialized: view, +schema: stg }
+    intermediate: { +materialized: ephemeral, +schema: int }
+    marts: { +materialized: table, +schema: marts }

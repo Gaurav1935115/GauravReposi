@@ -1,0 +1,107 @@
+# Architecture
+
+Version 0.1 · 2026-12-10 · Status: **Approved** — D1–D8 approved by Gaurav on 2026-12-10
+
+## 1. Principles
+1. **Source of truth is explicit.** Shopify (and later accounting) owns revenue, refunds, tax and orders. Ad platforms own spend and *platform-claimed* conversions. These are never merged into one number without a labelled attribution method.
+2. **Warehouse for analytics, Postgres for operations.** Raw and modelled marketing data lives in BigQuery. Users, permissions, recommendations, approvals, workflows, audit logs, knowledge base and integration state live in Postgres.
+3. **Deterministic core, AI at the edges.** Metrics and rules are SQL/Python. AI produces structured, schema-validated outputs (classifications, explanations, drafts, recommendations) that a deterministic layer scores and routes.
+4. **Every external write is an Action.** Actions have an owner, risk class, approval chain, financial limit, dry-run, execution log, rollback plan and measurement plan.
+5. **Boring, hosted, observable.** Managed services, idempotent jobs, retries with backoff, everything traceable.
+
+## 2. System context
+```
+                ┌───────────────────────── Users (CEO, marketers, editors, admin) ─────────────────────────┐
+                │                                  Next.js web app                                          │
+                └──────────────────────────────────────┬────────────────────────────────────────────────────┘
+                                                       │ HTTPS (session cookie, CSRF)
+                                         ┌─────────────▼──────────────┐
+                                         │  FastAPI  (REST + SSE)     │── AuthN: Google Workspace OIDC
+                                         │  RBAC · brand scoping      │── AuthZ: roles × brands × automation level
+                                         └──┬─────────┬─────────┬─────┘
+                       ┌────────────────────┘         │         └───────────────────┐
+              ┌────────▼────────┐          ┌──────────▼─────────┐        ┌──────────▼──────────┐
+              │ Postgres        │          │ Redis              │        │ BigQuery            │
+              │ (Cloud SQL)     │          │ queue · cache ·    │        │ raw_* → stg → marts │
+              │ ops + audit +   │          │ rate-limit tokens  │        │ (dbt)               │
+              │ pgvector KB     │          └──────────┬─────────┘        └──────────▲──────────┘
+              └────────▲────────┘                     │                           │
+                       │                   ┌──────────▼─────────┐                 │
+                       └───────────────────│ Celery workers     │─────────────────┘
+                                           │ + beat scheduler   │
+                                           │ connectors · dbt · │
+                                           │ agents · actions   │
+                                           └──┬──────────────┬──┘
+                                              │              │
+                          ┌───────────────────▼──┐     ┌─────▼──────────────────┐
+                          │ Integration hub      │     │ AI gateway              │
+                          │ Shopify, Google Ads, │     │ Anthropic · OpenAI ·    │
+                          │ GA4, GSC, Merchant,  │     │ Gemini · others         │
+                          │ DataForSEO, Meta ... │     │ budgets · cache · evals │
+                          └──────────────────────┘     └─────────────────────────┘
+```
+
+## 3. Components
+| Component | Tech | Responsibility |
+|---|---|---|
+| Web | Next.js 15 (App Router), React, TypeScript, Tailwind, shadcn/ui, TanStack Query, ECharts/Recharts | Dashboards, Action Centre, integrations UI, assistant. No secrets; talks only to API. |
+| API | FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic | Auth, RBAC, brand scoping, metric API, actions, approvals, audit |
+| Workers | Celery 5 + Redis broker, Celery beat (single instance, DB-backed schedule) | Syncs, dbt runs, agent tasks, action execution, notifications |
+| Integration hub | `mos.connectors` | One connector per source: OAuth/credentials, quotas, backfill, incremental, validation, cost metering |
+| Warehouse | BigQuery + dbt Core | raw → staging → intermediate → marts; metric definitions; reconciliation tests |
+| AI gateway | Thin in-house interface over provider SDKs (optionally LiteLLM as adapter) | Model routing per task tier, structured output + Pydantic validation, retries, caching, per-agent/brand budgets, prompt-injection guards, usage ledger |
+| Knowledge base | Postgres tables + pgvector | Versioned brand/product facts with approval status; RAG retrieval with source citations |
+| Notifications | In-app, email (SES/Gmail API/SendGrid), later WhatsApp/Telegram | Dedup, grouping, severity |
+| Observability | OpenTelemetry → Cloud Logging/Trace, Sentry, uptime checks | Errors, job health, data freshness SLAs |
+
+## 4. Data flow and metric layer
+1. **Raw landing**: connectors write append-only JSON/rows to `raw_<source>` BigQuery datasets with `_ingested_at`, `_sync_run_id`, `_brand_id`. Where Google offers native exports (GA4 → BigQuery, Search Console bulk export → BigQuery, Google Ads Data Transfer), we use them instead of API pulls — cheaper, complete and not quota-bound.
+2. **Staging (dbt)**: typed, deduplicated, currency-normalised.
+3. **Marts**: `fct_orders`, `fct_order_lines`, `fct_refunds`, `fct_ad_spend_daily`, `fct_platform_conversions`, `fct_sessions`, `fct_search_queries`, `dim_product`, `dim_destination`, `dim_customer` (pseudonymised), `dim_campaign`, `dim_date`, `dim_fx_rate`.
+4. **Metric registry** (code, versioned): each metric has a SQL definition, owner, grain, allowed dimensions and a unit test. The API serves metrics only from the registry; the assistant can only call registry metrics, so every number carries source, period and filters.
+5. **Freshness**: each mart row set records `max_source_timestamp`; UI shows live / cached (age) / estimated / unavailable badges.
+
+### Attribution
+- **Business revenue** = Shopify net revenue (orders − refunds − discounts, tax-exclusive by default, configurable).
+- **Platform-attributed revenue** = what Google/Meta report; stored separately, never summed across platforms.
+- **Blended ROAS / MER** = business revenue ÷ total spend (no double counting).
+- **Order-level channel** = Shopify `customerJourneySummary` + UTM/landing-site + GA4 transaction join; method is configurable (last non-direct click default) and stored on the order row with `attribution_model_version`.
+
+## 5. Agent architecture
+Agents are **typed jobs**, not free-running chat loops.
+- Each agent = `inputs schema → deterministic data pull → LLM step(s) with structured output → validator → Recommendation[]`.
+- The **orchestrator** is a scheduler + dependency graph (Celery chains/chords) with: per-agent permissions (which tools/connectors), per-run token and cost caps, max depth = 1 (agents cannot spawn agents), dedup key per (agent, brand, entity, period).
+- Every recommendation is written to the Action Centre with evidence, impact estimate, confidence, risk, required approval and measurement plan.
+- Execution is a separate, non-AI path: an approved Action runs a deterministic executor for that action type.
+
+## 6. Automation levels and safety
+| Level | Meaning | Default for |
+|---|---|---|
+| L1 Observe | Read and analyse only | All new integrations |
+| L2 Recommend | Drafts and recommendations | All agents in Phases 1–4 |
+| L3 Approve-to-execute | Executes after authorised approval | Every external write (default) |
+| L4 Controlled autonomy | Pre-approved low-risk rules within limits | Opt-in per rule (e.g., add negative keyword with spend < ₹X) |
+Kill switch: a single Postgres flag checked by the executor before every external call, plus a Redis fast-path; toggled from Admin and via CLI.
+
+## 7. Environments and deployment
+- **dev** (docker-compose locally), **staging** and **prod** on Google Cloud, separate projects.
+- Cloud Run services for web and API; Celery workers on Cloud Run worker pools or a small Compute Engine managed instance group (decided at Sprint 1 by load test); Cloud SQL Postgres 16 with PITR; Memorystore Redis; Secret Manager; Artifact Registry; Cloud Scheduler as a watchdog for beat.
+- Terraform for infra; GitHub Actions for CI/CD; migrations run as a gated deploy step.
+
+## 8. Decisions (approved 2026-12-10)
+| # | Decision | Recommendation | Alternatives considered |
+|---|---|---|---|
+| D1 | Cloud | **Google Cloud** (BigQuery, GA4 export, Search Console export and Google Ads transfer are native; one IAM) | AWS + BigQuery cross-cloud (more egress & IAM complexity) |
+| D2 | Ingestion approach | **Native connectors + Google native exports to BigQuery.** Windsor.ai (already connected) used only as a temporary bridge for prototyping and cross-checks | Windsor.ai / Fivetran / Airbyte as the long-term ELT (faster start, recurring cost, less control over quotas and history) |
+| D3 | Repo shape | **Monorepo** (web + api + workers + dbt + infra) on GitHub | Separate repos |
+| D4 | Background jobs | **Celery + Redis** for Phases 1–4; reassess Temporal for long-running approval workflows in Phase 5 | Temporal from day one (more robust, more ops); Cloud Tasks only |
+| D5 | Authentication | **Google Workspace SSO (OIDC)** with app-side RBAC; optional email+TOTP for external users | Auth0/Clerk (extra vendor, cost) |
+| D6 | AI gateway | **In-house thin gateway** with provider adapters, Pydantic schemas, usage ledger; Anthropic Claude as default model family, OpenAI and Gemini adapters from Phase 1 | LiteLLM proxy as a separate service; single-provider |
+| D7 | Brand model | **One deployment, multi-tenant by `brand_id`** with row-level filters + per-brand BigQuery datasets | Separate deployment per brand |
+| D8 | Dashboard data path | **API reads BigQuery marts with a Postgres/Redis result cache** (BI Engine optional) | Copy marts into Postgres; embed Looker Studio |
+
+## 9. Known constraints that shape the design
+- ETravelSim has ~959k orders: historical import must use Shopify **bulk operations**; incremental via webhooks + a 15-minute reconciling poll.
+- GA4 standard property: Data API 200k tokens/day and daily BigQuery export capped at 1M events/day (streaming export uncapped) — prefer the BigQuery export.
+- Content API for Shopping is sunset (Aug 18 2026); Merchant Center must use the **Merchant API**.
+- AI answer engines: only API-generated answers or licensed third-party data (e.g., DataForSEO LLM Scraper/LLM Mentions) are automatable; consumer UI observations are labelled and may need a manual workflow.
