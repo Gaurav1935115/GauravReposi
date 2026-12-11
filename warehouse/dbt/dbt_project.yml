@@ -1,9 +1,29 @@
 name: mos
 version: "0.1.0"
+config-version: 2
 profile: mos
 model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # Project that holds the source exports (GA4, Google Ads transfer). Production data lives in
+  # visa-xo3lly; staging reads it with a cross-project dataViewer grant (see infra/terraform/README.md).
+  source_project: visa-xo3lly
+  # Project holding raw_<source> datasets written by the platform's connectors; defaults to the target.
+  raw_project: null
+  # Brand slug -> reporting timezone, used to turn Shopify timestamps into a local business date.
+  brand_timezones: { matrix: Asia/Kolkata, etravelsim: Asia/Kolkata }
+  # Brand slug -> base (reporting) currency. Some ETravelSim orders carry a non-USD "shop money"
+  # currency (EUR, GBP, ...); until FX conversion lands they are counted but kept out of revenue.
+  brand_base_currency: { matrix: INR, etravelsim: USD }
+  # Days of GA4 export to re-read on each incremental run (late-arriving events, export restatements).
+  ga4_lookback_days: 3
+
 models:
   mos:
     staging: { +materialized: view, +schema: stg }
-    intermediate: { +materialized: ephemeral, +schema: int }
     marts: { +materialized: table, +schema: marts }

@@ -27,6 +27,7 @@ jobs:
       # is baked into the web build) must still roll out a new revision.
       TF_VAR_api_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/api:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       TF_VAR_web_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/web:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      TF_VAR_dbt_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/dbt:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       TF_VAR_oidc_client_id: ${{ vars.OIDC_CLIENT_ID }}
       TF_VAR_bootstrap_owner_email: ${{ vars.BOOTSTRAP_OWNER_EMAIL }}
     steps:
@@ -52,8 +53,10 @@ jobs:
           docker build -t "$TF_VAR_web_image" \
             --build-arg MOS_API_URL="$API_URL" \
             --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID="${{ vars.OIDC_CLIENT_ID }}" apps/web
+          docker build -t "$TF_VAR_dbt_image" warehouse/dbt
           docker push "$TF_VAR_api_image"
           docker push "$TF_VAR_web_image"
+          docker push "$TF_VAR_dbt_image"
       - run: terraform apply -input=false -auto-approve
       - name: Run database migrations
         run: gcloud run jobs execute mos-migrate --region "$REGION" --project "$PROJECT_ID" --wait

@@ -1,0 +1,42 @@
+version: 2
+
+sources:
+  - name: raw_shopify
+    description: Rows written by the platform's Shopify connector (one row per fetch; dedupe downstream).
+    database: "{{ var('raw_project') or target.project }}"
+    schema: raw_shopify
+    config:
+      loaded_at_field: _ingested_at
+      freshness:
+        warn_after: { count: 2, period: hour }
+        error_after: { count: 12, period: hour }
+    tables:
+      - name: orders
+
+  - name: google_ads
+    description: Google Ads Data Transfer for the Matrix account 348-127-1595 (partition date = segments_date).
+    database: "{{ var('source_project') }}"
+    schema: google_ads_data
+    tables:
+      - name: campaign_basic_stats
+        identifier: p_ads_CampaignBasicStats_3481271595
+      - name: campaign
+        identifier: p_ads_Campaign_3481271595
+      - name: customer
+        identifier: p_ads_Customer_3481271595
+
+  - name: ga4_matrix
+    description: Native GA4 BigQuery export, Matrix property (dataset analytics_337393386).
+    database: "{{ var('source_project') }}"
+    schema: analytics_337393386
+    tables:
+      - name: events
+        identifier: "events_*"
+
+  - name: ga4_etravelsim
+    description: Native GA4 BigQuery export, ETravelSim property (dataset analytics_322453884).
+    database: "{{ var('source_project') }}"
+    schema: analytics_322453884
+    tables:
+      - name: events
+        identifier: "events_*"

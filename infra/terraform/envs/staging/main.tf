@@ -20,6 +20,7 @@ module "platform" {
   region                = var.region
   api_image             = var.api_image
   web_image             = var.web_image
+  dbt_image             = var.dbt_image
   oidc_client_id        = var.oidc_client_id
   bootstrap_owner_email = var.bootstrap_owner_email
   # Staging can be torn down and rebuilt; production keeps protection on.

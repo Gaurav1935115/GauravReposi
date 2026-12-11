@@ -8,6 +8,7 @@ locals {
     "bigquery.googleapis.com",
     "compute.googleapis.com",
     "iam.googleapis.com",
+    "cloudscheduler.googleapis.com",
   ]
   labels = { app = "marketing-os", env = var.env }
 }

@@ -2,7 +2,12 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Sprint 3, part 1)
+- dbt warehouse models (`warehouse/dbt`): `stg_shopify__orders` (latest version of each order), `stg_google_ads__campaign_daily` (Matrix, from the Google Ads BigQuery transfer), `stg_ga4__sessions_daily` (both brands, native export, incremental with a 3-day lookback, by default channel group) and the `brand_daily` mart (orders, revenue, refunds, ad spend/clicks/conversions, sessions, ROAS, per-source freshness). Tests: unique keys, one order per brand, one Ads partition per day, no ROAS across currencies.
+- `mos-dbt` Cloud Run job (`dbt build`) started hourly by Cloud Scheduler; `dbt` image built by the deploy workflow; CI runs `dbt parse --warn-error` and builds the image.
+
 ### Fixed
+- BigQuery sink stored each raw row's payload as a JSON-encoded *string* inside the JSON column. New rows store the object; staging models decode the older rows.
 - Integrations: adding a Shopify store no longer clears the form on an error, shows the result next to the form, defaults to the brand picked in the header, and says which brand to switch to when the new connection is filtered out of view.
 - Integrations page: an open sync-history table was fetched once and never refreshed, so it kept showing old failed runs after a successful sync. Open tables now reload with the page data, which refreshes every 30 s while the tab is visible.
 - BigQuery `raw_shopify` dataset is created by Terraform (location US), and the BigQuery sink creates a missing `raw_<source>` dataset before loading. The first live sync fetched 500 valid orders and then failed with "dataset not found".

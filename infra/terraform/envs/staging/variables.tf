@@ -26,3 +26,7 @@ variable "bootstrap_owner_email" {
   default   = ""
   sensitive = true
 }
+
+variable "dbt_image" {
+  type = string
+}
