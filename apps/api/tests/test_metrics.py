@@ -123,3 +123,15 @@ def test_old_loads_are_cached_not_live() -> None:
 def test_daily_fills_missing_days_with_none() -> None:
     d = daily([row(date(2026, 12, 10), orders=3)], Range(date(2026, 12, 9), date(2026, 12, 10)))
     assert [(x["date"], x["orders"]) for x in d] == [(date(2026, 12, 9), None), (date(2026, 12, 10), 3)]
+
+
+def test_no_change_against_a_less_covered_previous_period() -> None:
+    cur, prev = Range(date(2026, 12, 9), date(2026, 12, 10)), Range(date(2026, 12, 7), date(2026, 12, 8))
+    rows = [
+        row(date(2026, 12, 7), orders=1, shopify_fetched_at=NOW),
+        row(date(2026, 12, 9), orders=500, shopify_fetched_at=NOW),
+        row(date(2026, 12, 10), orders=600, shopify_fetched_at=NOW),
+    ]
+    k = kpis(rows, cur, prev)["orders"]
+    assert k.previous == Decimal("1") and k.previous_days_covered == 1 and k.days_covered == 2
+    assert k.change is None

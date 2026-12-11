@@ -7,6 +7,7 @@ export type Kpi = {
   change: string | null;
   days_covered: number;
   days_in_period: number;
+  previous_days_covered: number;
   source: string;
   fetched_at: string | null;
   data_status: "live" | "cached" | "unavailable";
