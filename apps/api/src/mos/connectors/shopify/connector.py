@@ -44,8 +44,10 @@ class ShopifyConnector(BaseConnector):
         pii_key: bytes,
         poll_seconds: float = 10.0,
         download_transport: httpx.AsyncBaseTransport | None = None,
+        customer_ids: bool = False,
     ) -> None:
         self.client = client
+        self.customer_ids = customer_ids  # requires the read_customers scope
         self.pii_key = pii_key
         self.poll_seconds = poll_seconds
         self.download_transport = download_transport
@@ -66,7 +68,7 @@ class ShopifyConnector(BaseConnector):
     # ---- backfill -----------------------------------------------------------------------
     async def backfill(self, start: datetime, end: datetime) -> AsyncIterator[Batch]:
         search = f"created_at:>='{_fmt(start)}' AND created_at:<'{_fmt(end)}'"
-        inner = queries.ORDERS_BULK_INNER % search.replace('"', '\\"')
+        inner = queries.orders_bulk_inner(search, customer_ids=self.customer_ids)
         data = await self.client.query(queries.BULK_RUN, {"q": inner})
         result = data["bulkOperationRunQuery"]
         if result["userErrors"]:
@@ -105,7 +107,13 @@ class ShopifyConnector(BaseConnector):
     # ---- incremental ----------------------------------------------------------------------
     async def incremental_sync(self, cursor: dict[str, Any] | None) -> AsyncIterator[Batch]:
         cursor = dict(cursor or {})
-        async for batch in self._paged("orders", queries.ORDERS_PAGE, cursor, "orders_updated_at", page=10):
+        async for batch in self._paged(
+            "orders",
+            queries.orders_page(customer_ids=self.customer_ids),
+            cursor,
+            "orders_updated_at",
+            page=10,
+        ):
             yield batch
         async for batch in self._paged(
             "products", queries.PRODUCTS_PAGE, cursor, "products_updated_at", page=25

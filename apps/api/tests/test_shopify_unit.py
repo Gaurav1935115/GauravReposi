@@ -263,3 +263,14 @@ async def test_first_incremental_run_looks_back_only_a_few_days() -> None:
 
     assert 2.9 < age_days(seen[0]) < 3.1  # new connection
     assert 29.9 < age_days(seen[2]) < 30.1  # stale cursor is capped
+
+
+def test_customer_id_only_requested_when_opted_in() -> None:
+    """Without read_customers, Shopify rejects any query that selects customer { id }."""
+    from mos.connectors.shopify import queries
+
+    assert "customer {" not in queries.orders_page()
+    assert "customer {" not in queries.orders_bulk_inner("created_at:>='2020-12-01'")
+    assert "customer { id }" in queries.orders_page(customer_ids=True)
+    assert "customer { id }" in queries.orders_bulk_inner("x", customer_ids=True)
+    assert order_row({**ORDER, "customer": None}, pii_key=KEY)["customer_hash"] is None
