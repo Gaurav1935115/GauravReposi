@@ -87,6 +87,13 @@ Kill switch: a single Postgres flag checked by the executor before every externa
 - **dev** (docker-compose locally), **staging** and **prod** on Google Cloud, separate projects.
 - Cloud Run services for web and API; Celery workers on Cloud Run worker pools or a small Compute Engine managed instance group (decided at Sprint 1 by load test); Cloud SQL Postgres 16 with PITR; Memorystore Redis; Secret Manager; Artifact Registry; Cloud Scheduler as a watchdog for beat.
 - Terraform for infra; GitHub Actions for CI/CD; migrations run as a gated deploy step.
+- **As built for staging (2026-12-11, `infra/terraform`)**: project `marketing-os-staging-517405`, region `asia-south1`
+  (BigQuery stays in `US` to sit with the GA4 and Google Ads exports). Cloud Run `mos-api` and `mos-web`; Celery runs on a
+  Cloud Run **worker pool** (`mos-worker`, one instance with embedded beat, so the schedule fires once); Cloud SQL
+  Postgres 16 (PITR) reached through the Cloud SQL connector, public IP with no authorised networks instead of private IP
+  (avoids a peering range in staging; revisit for prod); Memorystore Redis (BASIC) over Direct VPC egress; app secrets in
+  Secret Manager; deploys through Workload Identity Federation limited to this repository (no JSON keys).
+  The Cloud Scheduler beat watchdog is not built yet.
 
 ## 8. Decisions (approved 2026-12-10)
 | # | Decision | Recommendation | Alternatives considered |
@@ -98,6 +105,7 @@ Kill switch: a single Postgres flag checked by the executor before every externa
 | D5 | Authentication | **Google Workspace SSO (OIDC)** with app-side RBAC; optional email+TOTP for external users | Auth0/Clerk (extra vendor, cost) |
 | D6 | AI gateway | **In-house thin gateway** with provider adapters, Pydantic schemas, usage ledger; Anthropic Claude as default model family, OpenAI and Gemini adapters from Phase 1 | LiteLLM proxy as a separate service; single-provider |
 | D7 | Brand model | **One deployment, multi-tenant by `brand_id`** with row-level filters + per-brand BigQuery datasets | Separate deployment per brand |
+| D9 | Celery runtime (2026-12-11) | **Cloud Run worker pool**, 1 instance, beat embedded | Compute Engine MIG; Cloud Run service with a dummy HTTP port |
 | D8 | Dashboard data path | **API reads BigQuery marts with a Postgres/Redis result cache** (BI Engine optional) | Copy marts into Postgres; embed Looker Studio |
 
 ## 9. Known constraints that shape the design

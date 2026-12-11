@@ -1,0 +1,61 @@
+name: Deploy staging
+# Builds images, applies Terraform and runs migrations in marketing-os-staging-517405.
+# Auth is keyless (Workload Identity Federation, restricted to this repository).
+# Off until the repository variable STAGING_DEPLOY_ENABLED is set to "true", so merging
+# infrastructure code never starts paid resources by itself.
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+concurrency: { group: deploy-staging, cancel-in-progress: false }
+permissions: { contents: read, id-token: write }
+env:
+  PROJECT_ID: marketing-os-staging-517405
+  REGION: asia-south1
+  WIF_PROVIDER: projects/211682635194/locations/global/workloadIdentityPools/github/providers/github-repo
+  DEPLOYER: github-deployer@marketing-os-staging-517405.iam.gserviceaccount.com
+  REGISTRY: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos
+  # Deterministic Cloud Run URL (service name + project number + region).
+  API_URL: https://mos-api-211682635194.asia-south1.run.app
+jobs:
+  deploy:
+    if: vars.STAGING_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: staging
+    defaults: { run: { working-directory: infra/terraform/envs/staging } }
+    env:
+      TF_VAR_api_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/api:${{ github.sha }}
+      TF_VAR_web_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/web:${{ github.sha }}
+      TF_VAR_oidc_client_id: ${{ vars.OIDC_CLIENT_ID }}
+      TF_VAR_bootstrap_owner_email: ${{ vars.BOOTSTRAP_OWNER_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - run: terraform init -input=false
+      # Registry first, so the images have somewhere to go on the very first deploy.
+      - run: >-
+          terraform apply -input=false -auto-approve
+          -target=module.platform.google_project_service.enabled
+          -target=module.platform.google_artifact_registry_repository.mos
+      - name: Build and push images
+        working-directory: .
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$TF_VAR_api_image" apps/api
+          docker build -t "$TF_VAR_web_image" \
+            --build-arg MOS_API_URL="$API_URL" \
+            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID="${{ vars.OIDC_CLIENT_ID }}" apps/web
+          docker push "$TF_VAR_api_image"
+          docker push "$TF_VAR_web_image"
+      - run: terraform apply -input=false -auto-approve
+      - name: Run database migrations
+        run: gcloud run jobs execute mos-migrate --region "$REGION" --project "$PROJECT_ID" --wait
+      - name: Smoke test
+        run: |
+          curl -fsS "$API_URL/healthz"
+          curl -fsS -o /dev/null "$(terraform output -raw web_url)/login"

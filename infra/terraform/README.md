@@ -1,5 +1,49 @@
 # Infrastructure (Google Cloud)
-Terraform modules arrive once the staging/prod GCP projects exist (credential C2). Planned resources:
-Cloud Run (web, api), worker runtime (Cloud Run worker pool or MIG), Cloud SQL Postgres 16 (private IP, PITR),
-Memorystore Redis, Secret Manager, Artifact Registry, BigQuery datasets, Cloud Scheduler watchdog,
-HTTPS LB + Cloud Armor, Workload Identity Federation for GitHub Actions deploys (no JSON keys).
+
+```
+modules/platform   Cloud Run (api, web), worker pool (Celery + beat), migration job, Cloud SQL Postgres 16,
+                   Memorystore Redis, VPC for Direct VPC egress, Secret Manager app secrets, Artifact Registry,
+                   runtime service accounts
+envs/staging       marketing-os-staging-517405, state in gs://marketing-os-staging-517405-tfstate
+```
+
+Production (`visa-xo3lly`) gets an `envs/prod` once staging has run cleanly.
+
+## How deploys work
+`.github/workflows/deploy-staging.yml` runs on every push to `main` (and on demand) **only when the repository
+variable `STAGING_DEPLOY_ENABLED` is `true`**. It authenticates through Workload Identity Federation (pool `github`,
+provider `github-repo`, limited to this repository) as `github-deployer@marketing-os-staging-517405`, then:
+
+1. applies the API enablement and Artifact Registry repo,
+2. builds and pushes `api` and `web` images tagged with the commit SHA,
+3. runs `terraform apply`,
+4. runs the `mos-migrate` Cloud Run job (`alembic upgrade head`),
+5. checks `/healthz` on the API and `/login` on the web app.
+
+Repository variables (Settings → Secrets and variables → Actions → Variables; none are secrets):
+
+| Variable | Purpose |
+|---|---|
+| `STAGING_DEPLOY_ENABLED` | `true` turns deploys on |
+| `BOOTSTRAP_OWNER_EMAIL` | first sign-in by this address becomes owner |
+| `OIDC_CLIENT_ID` | Google Workspace OAuth web client ID (empty: sign-in unavailable) |
+
+## One-time bootstrap (done 2026-12-11)
+Project created with billing; `github-deployer` service account, WIF pool/provider and the state bucket were created
+from Cloud Shell. The deployer holds admin roles **in the staging project only**.
+
+## Cross-project secret: Shopify app client secret
+The Shopify Dev Dashboard app's client secret is stored once, in `visa-xo3lly`. After the first staging deploy, let the
+staging runtime read it (run in Cloud Shell as a visa-xo3lly owner):
+
+```bash
+gcloud secrets add-iam-policy-binding shopify-app-client-secret --project=visa-xo3lly \
+  --member=serviceAccount:mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com \
+  --role=roles/secretmanager.secretAccessor
+```
+
+Connections then use `secret_ref = gsm:projects/visa-xo3lly/secrets/shopify-app-client-secret/versions/latest`.
+
+## Rough monthly cost (staging, asia-south1, list prices, idle most of the day)
+Memorystore BASIC 1 GB is the largest item, then the always-on worker instance (1 vCPU, 1 GiB) and Cloud SQL
+`db-f1-micro`; API and web scale to zero. Expect roughly USD 80–120/month; check the billing report after the first week.
