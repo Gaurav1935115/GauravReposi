@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added
+- Shopify Dev Dashboard app auth: a connection can carry the app's client ID; the platform exchanges client ID + secret (from Secret Manager) for a 24-hour Admin API token via the client-credentials grant, caches it, refreshes it 15 minutes before expiry and once on a 401. Webhooks for these connections are verified with the client secret. Legacy long-lived tokens still work.
+
 ### Added (Sprint 2)
 - Integration hub: `integration_connections`, `sync_runs`, `sync_errors`, `api_usage`, `data_quality_checks`, `webhook_events` (migration 0003). Lease-based lock so only one sync per connection runs at a time; per-batch checkpoints.
 - Shopify connector (Admin GraphQL 2026-10): bulk-operation history import month by month (resumable), incremental sync of orders and products by `updated_at` with overlap, cost-aware throttling (reads `extensions.cost`), retries on THROTTLED/429/5xx. Rows are PII-free: country codes only, customer ids HMAC-pseudonymised, emails stripped from landing URLs.

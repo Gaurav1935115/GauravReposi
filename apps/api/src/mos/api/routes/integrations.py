@@ -47,7 +47,10 @@ class ConnectionIn(BaseModel):
     integration_key: str
     external_account_id: str = Field(min_length=3, max_length=255)
     display_name: str = ""
+    # The secret behind secret_ref is the app's client secret when client_id is given (Shopify Dev
+    # Dashboard apps), otherwise a long-lived Admin API access token.
     secret_ref: str
+    client_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,128}$")
     webhook_secret_ref: str | None = None
     sync_frequency_minutes: int = Field(default=15, ge=5, le=1440)
 
@@ -57,6 +60,16 @@ class ConnectionIn(BaseModel):
         if v is not None and not v.startswith(("gsm:", "env:")):
             raise ValueError("secret_ref must be a gsm: or env: reference, never the secret itself")
         return v
+
+
+def _connection_config(body: ConnectionIn) -> dict[str, str]:
+    config: dict[str, str] = {}
+    if body.webhook_secret_ref:
+        config["webhook_secret_ref"] = body.webhook_secret_ref
+    if body.client_id:
+        config["client_id"] = body.client_id
+        config["auth"] = "client_credentials"
+    return config
 
 
 class BackfillIn(BaseModel):
@@ -204,7 +217,7 @@ async def create_connection(
         secret_ref=body.secret_ref,
         sync_frequency_minutes=body.sync_frequency_minutes,
         cursor={},
-        config={"webhook_secret_ref": body.webhook_secret_ref} if body.webhook_secret_ref else {},
+        config=_connection_config(body),
     )
     db.add(conn)
     await db.flush()
