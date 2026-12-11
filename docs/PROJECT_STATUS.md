@@ -1,16 +1,16 @@
 # Project Status
 
-_Last updated: 2026-12-10 (IST)_
+_Last updated: 2026-12-10 21:30 IST_
 
 ## Current phase
-**Phase 0 — setup.** Architecture D1–D8 approved 2026-12-10. Scaffold built and tested; stored in project files until a GitHub repo is added.
+**Phase 1 — Sprint 1 (identity, tenancy, web shell)** in review. Repo: GauravReposi. PR 1 (Next.js 16 security fix) green, awaiting merge; Sprint 1 PR stacked on it.
 
 ## Done
 - Environment inspected (see API_INTEGRATIONS.md §1).
 - Documentation set drafted.
 
 ## Blockers / needed from Gaurav
-1. GitHub repository for the code (none linked yet).
+1. Merge PR 1, then the Sprint 1 PR.
 2. Credentials checklist C1–C10 (API_INTEGRATIONS.md §4).
 3. Confirm assumptions A1–A5 (PRODUCT_REQUIREMENTS.md §8).
 
@@ -24,10 +24,10 @@ heartbeat task via Redis; web app type-checks, lints, tests (2) and builds.
 ## Module status
 | Module | Status |
 |---|---|
-| Monorepo scaffold, CI | Done (unpushed — waiting for GitHub repo) |
-| Tenancy/RBAC schema, audit log, kill switch | Schema + tests done; SSO login not started (Sprint 1) |
+| Monorepo scaffold, CI | Done, on `main` |
+| Sign-in, sessions, RBAC, admin, kill switch | Built and tested (58 backend tests, incl. API tests on real Postgres). Google sign-in verified only against a stub issuer until the Workspace OAuth client exists |
 | Action gate | Logic + tests done; no executors exist yet |
 | AI gateway | Core + tests done; provider adapters not started |
 | Connectors | Contract only; no live connector yet |
-| Web | Shell (navigation, brand/period selectors, empty dashboard showing "unavailable") |
+| Web | Login, brand switcher, admin page, empty dashboard showing "unavailable". shadcn/ui not yet added (registry host blocked in build environment) |
 | Everything else | Not started |

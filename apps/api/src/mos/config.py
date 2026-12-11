@@ -21,6 +21,18 @@ class Settings(BaseSettings):
     gcp_project: str = ""
     bigquery_location: str = "US"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    oidc_jwks_url: str = "https://www.googleapis.com/oauth2/v3/certs"
+    session_ttl_hours: int = 12
+    # First login by this address becomes owner on every brand (one-time bootstrap).
+    bootstrap_owner_email: str = ""
+
+    @property
+    def dev_login_enabled(self) -> bool:
+        return self.env in ("dev", "test")
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.env in ("staging", "prod")
 
 
 @lru_cache
