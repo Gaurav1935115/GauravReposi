@@ -2,7 +2,8 @@
 
 Idempotent: a candidate whose (brand, dedupe_key) exists updates the open recommendation's evidence
 and leaves decided ones untouched; open recommendations not produced again for EXPIRE_AFTER are
-expired. Nothing here calls an external system.
+expired. The only outside call is the optional AI explanation, made through the gateway for new
+items; nothing here writes to an external system.
 """
 
 from __future__ import annotations
@@ -15,9 +16,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mos import audit
+from mos.ai_gateway.gateway import Gateway
 from mos.metrics.warehouse import MartReader
 from mos.models import Brand, Recommendation
 from mos.recommendations import rules
+from mos.recommendations.explain import explain
 
 EXPIRE_AFTER = timedelta(days=7)
 LOOKBACK_DAYS = 16  # two full weeks plus the reporting lag
@@ -27,14 +30,22 @@ def candidates_for(brand: Brand, reader: MartReader, today: date) -> list[rules.
     daily = reader.brand_daily([brand.slug], today - timedelta(days=LOOKBACK_DAYS), today)
     end = today - timedelta(days=3)
     queries = reader.search_queries(brand.slug, end - timedelta(days=27), end)
+    lag2 = today - timedelta(days=2)
+    terms = reader.search_terms(brand.slug, lag2 - timedelta(days=29), lag2)
+    products = reader.product_traffic(brand.slug, lag2 - timedelta(days=13), lag2)
     return [
         *rules.roas_drop(brand.slug, daily, today),
         *rules.tracking_discrepancy(brand.slug, daily, today),
         *rules.low_ctr_queries(brand.slug, queries, today),
+        *rules.wasted_search_terms(brand.slug, terms, today),
+        *rules.products_without_sales(brand.slug, products, today),
     ]
 
 
-async def run(db: AsyncSession, reader: MartReader, now: datetime | None = None) -> dict[str, Any]:
+async def run(
+    db: AsyncSession, reader: MartReader, now: datetime | None = None, gateway: Gateway | None = None
+) -> dict[str, Any]:
+    """`gateway` is optional: without one, items are stored with no AI explanation."""
     now = now or datetime.now(UTC)
     brands = (await db.scalars(select(Brand).where(Brand.active))).all()
     created = updated = 0
@@ -61,6 +72,8 @@ async def run(db: AsyncSession, reader: MartReader, now: datetime | None = None)
                     period_end=c.period_end,
                     last_seen_at=now,
                 )
+                if gateway is not None and (written := await explain(gateway, c)) is not None:
+                    rec.explanation, rec.explanation_model = written
                 db.add(rec)
                 await db.flush()
                 audit.record(

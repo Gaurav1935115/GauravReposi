@@ -89,3 +89,74 @@ def test_low_ctr_queries_picks_page_one_queries_with_few_clicks() -> None:
     assert c.evidence["start"] == "2026-11-11" and c.evidence["end"] == "2026-12-08"
     assert c.risk == "low"
     assert rules.low_ctr_queries("matrix", [], TODAY) == []
+
+
+def test_wasted_search_terms_lists_costly_terms_without_conversions() -> None:
+    terms = [
+        {
+            "search_term": "free esim",
+            "campaign_name": "Generic",
+            "currency": "INR",
+            "clicks": 40,
+            "impressions": 900,
+            "cost": Decimal(8000),
+            "conversions": 0.0,
+            "fetched_at": FETCHED,
+        },
+        {
+            "search_term": "esim usa",
+            "campaign_name": "USA",
+            "currency": "INR",
+            "clicks": 60,
+            "impressions": 1200,
+            "cost": Decimal(9000),
+            "conversions": 3.0,
+        },  # converts
+        {
+            "search_term": "jio recharge",
+            "campaign_name": "Generic",
+            "currency": "INR",
+            "clicks": 12,
+            "impressions": 400,
+            "cost": Decimal(3500),
+            "conversions": 0.0,
+        },
+        {
+            "search_term": "sim",
+            "campaign_name": "Generic",
+            "currency": "INR",
+            "clicks": 30,
+            "impressions": 800,
+            "cost": Decimal(5000),
+            "conversions": 0.0,
+            "excluded": True,
+        },  # already negative
+        {
+            "search_term": "cheap",
+            "campaign_name": "Generic",
+            "currency": "INR",
+            "clicks": 5,
+            "impressions": 100,
+            "cost": Decimal(4000),
+            "conversions": 0.0,
+        },  # too few clicks
+    ]
+    [c] = rules.wasted_search_terms("etravelsim", terms, TODAY)
+    assert [t["search_term"] for t in c.evidence["search_terms"]] == ["free esim", "jio recharge"]
+    assert c.evidence["total_cost"] == "11500.00" and c.evidence["currency"] == "INR"
+    assert "₹11,500" in c.title and c.dedupe_key == "wasted_terms:2026-11-10"
+    mixed = [*terms, {**terms[0], "search_term": "x", "currency": "USD", "cost": Decimal(100)}]
+    assert rules.wasted_search_terms("etravelsim", mixed, TODAY) == []  # never sums across currencies
+
+
+def test_products_without_sales_needs_views_and_zero_orders() -> None:
+    products: list[dict[str, Any]] = [
+        {"product_id": "1", "product_name": "Europe eSIM", "item_views": 1600, "orders": 0},
+        {"product_id": "2", "product_name": "USA eSIM", "item_views": 2000, "orders": 40},
+        {"product_id": "3", "product_name": "Chad eSIM", "item_views": 120, "orders": 0},
+        {"product_id": "4", "product_name": "Japan eSIM", "item_views": None, "orders": 0},  # views unknown
+        {"product_id": "5", "product_name": "Peru eSIM", "item_views": 350, "orders": 0},
+    ]
+    [c] = rules.products_without_sales("etravelsim", products, TODAY)
+    assert [p["product"] for p in c.evidence["products"]] == ["Europe eSIM", "Peru eSIM"]
+    assert c.evidence["start"] == "2026-11-26" and c.evidence["end"] == "2026-12-09"

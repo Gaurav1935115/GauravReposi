@@ -298,3 +298,137 @@ def low_ctr_queries(brand: str, queries: Sequence[Row], today: date, *, days: in
             period_end=end,
         )
     ]
+
+
+# Wasted search terms: 30 days of a search term costing money with clicks and no conversions.
+WASTED_MIN_CLICKS = 10
+WASTED_MIN_COST = {"INR": Decimal(3000), "USD": Decimal(40)}
+WASTED_TOP_N = 20
+# Products with traffic but no sales: 14 days of GA4 product views and no Shopify orders.
+NO_SALES_MIN_VIEWS = 300
+NO_SALES_TOP_N = 15
+
+
+def wasted_search_terms(brand: str, terms: Sequence[Row], today: date, *, days: int = 30) -> list[Candidate]:
+    """`terms`: one row per search term x campaign over the window, in the ad account's currency."""
+    end = today - timedelta(days=2)  # Google Ads data lands a day late
+    start = end - timedelta(days=days - 1)
+    picks: list[dict[str, Any]] = []
+    currencies: set[str] = set()
+    for t in terms:
+        currency = str(t.get("currency") or "")
+        cost = _d(t.get("cost")) or Decimal(0)
+        floor = WASTED_MIN_COST.get(currency)
+        if t.get("excluded") or floor is None or cost < floor:
+            continue
+        if int(t.get("clicks") or 0) < WASTED_MIN_CLICKS or float(t.get("conversions") or 0) > 0:
+            continue
+        currencies.add(currency)
+        picks.append(
+            {
+                "search_term": str(t["search_term"]),
+                "campaign": t.get("campaign_name"),
+                "clicks": int(t.get("clicks") or 0),
+                "impressions": int(t.get("impressions") or 0),
+                "cost": str(round(cost, 2)),
+                "currency": currency,
+            }
+        )
+    if not picks or len(currencies) != 1:
+        # Mixed account currencies can't be summed honestly; leave it for a person to look at.
+        return []
+    currency = currencies.pop()
+    picks.sort(key=lambda p: -Decimal(p["cost"]))
+    total = sum((Decimal(p["cost"]) for p in picks), Decimal(0))
+    top = picks[:WASTED_TOP_N]
+    names = "; ".join(f"“{p['search_term']}” ({_money(Decimal(p['cost']), currency)})" for p in top[:5])
+    fetched: list[Any] = [t["fetched_at"] for t in terms if t.get("fetched_at") is not None]
+    newest = max(fetched) if fetched else None
+    return [
+        Candidate(
+            rule_key="wasted_search_terms",
+            dedupe_key=f"wasted_terms:{start.isoformat()}",
+            title=f"{len(picks)} search terms cost {_money(total, currency)} with no conversions",
+            summary=(
+                f"Between {start.isoformat()} and {end.isoformat()}, {len(picks)} search terms each cost at "
+                f"least {_money(WASTED_MIN_COST[currency], currency)} and got {WASTED_MIN_CLICKS}+ clicks "
+                f"but no conversions, {_money(total, currency)} in total. Largest: {names}. "
+                "Review them and add the irrelevant ones as negative keywords in Google Ads "
+                "(nothing is changed from here)."
+            ),
+            evidence={
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "currency": currency,
+                "total_cost": str(round(total, 2)),
+                "terms_matching": len(picks),
+                "search_terms": top,
+                "thresholds": {"min_clicks": WASTED_MIN_CLICKS, "min_cost": str(WASTED_MIN_COST[currency])},
+                "sources": [
+                    {
+                        "source": "Google Ads",
+                        "table": "stg_google_ads__search_term_daily",
+                        "fetched_at": newest.isoformat() if isinstance(newest, datetime) else newest,
+                    }
+                ],
+                "data_status": "live",
+            },
+            risk="medium",
+            priority=25,
+            period_start=start,
+            period_end=end,
+        )
+    ]
+
+
+def products_without_sales(
+    brand: str, products: Sequence[Row], today: date, *, days: int = 14
+) -> list[Candidate]:
+    """`products`: one row per product over the window with GA4 views and Shopify orders."""
+    end = today - timedelta(days=2)  # GA4 daily export tables arrive a day or two late
+    start = end - timedelta(days=days - 1)
+    picks: list[dict[str, Any]] = [
+        {
+            "product_id": str(p["product_id"]),
+            "product": p.get("product_name"),
+            "views": int(p.get("item_views") or 0),
+            "orders": 0,
+        }
+        for p in products
+        if p.get("item_views") is not None
+        and int(p["item_views"]) >= NO_SALES_MIN_VIEWS
+        and int(p.get("orders") or 0) == 0
+    ]
+    if not picks:
+        return []
+    picks.sort(key=lambda p: -int(p["views"]))
+    top = picks[:NO_SALES_TOP_N]
+    names = "; ".join(f"{p['product']} ({int(p['views']):,} views)" for p in top[:5])
+    return [
+        Candidate(
+            rule_key="products_without_sales",
+            dedupe_key=f"no_sales:{start.isoformat()}",
+            title=f"{len(picks)} products were viewed {NO_SALES_MIN_VIEWS}+ times without a single order",
+            summary=(
+                f"Between {start.isoformat()} and {end.isoformat()}, {len(picks)} products had at least "
+                f"{NO_SALES_MIN_VIEWS} product-page views in GA4 but no Shopify orders: {names}. Check price "
+                "against competitors, plan options, availability and the product page itself."
+            ),
+            evidence={
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "products": top,
+                "products_matching": len(picks),
+                "thresholds": {"min_views": NO_SALES_MIN_VIEWS},
+                "sources": [
+                    {"source": "GA4", "table": "product_daily (view_item)"},
+                    {"source": "Shopify", "table": "product_daily (orders)"},
+                ],
+                "data_status": "live",
+            },
+            risk="low",
+            priority=35,
+            period_start=start,
+            period_end=end,
+        )
+    ]

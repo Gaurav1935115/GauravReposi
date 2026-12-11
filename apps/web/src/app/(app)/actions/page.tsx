@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import {
   availableDecisions,
   evidenceRows,
+  evidenceTables,
   RULE_LABELS,
   STATUS_TABS,
   type Comment,
@@ -20,11 +21,9 @@ const RISK: Record<Recommendation["risk"], string> = {
 };
 
 type Source = { source?: string; table?: string; fetched_at?: string | null };
-type Query = { query: string; top_page?: string | null; impressions: number; clicks: number; ctr: number; position: number };
 
 function Evidence({ e }: { e: Record<string, unknown> }) {
   const sources = (Array.isArray(e.sources) ? e.sources : []) as Source[];
-  const queries = (Array.isArray(e.queries) ? e.queries : []) as Query[];
   return (
     <div className="space-y-2 text-xs">
       <table className="w-full">
@@ -37,21 +36,23 @@ function Evidence({ e }: { e: Record<string, unknown> }) {
           ))}
         </tbody>
       </table>
-      {queries.length > 0 && (
-        <table className="w-full">
-          <thead className="text-left text-slate-500">
-            <tr><th>Query</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Position</th><th>Top page</th></tr>
-          </thead>
-          <tbody>
-            {queries.map((q) => (
-              <tr key={q.query} className="border-t border-slate-100">
-                <td>{q.query}</td><td>{q.impressions.toLocaleString()}</td><td>{q.clicks}</td>
-                <td>{(q.ctr * 100).toFixed(2)}%</td><td>{q.position}</td><td className="truncate">{q.top_page ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      {evidenceTables(e).map((t) => (
+        <div key={t.name} className="overflow-x-auto">
+          <p className="font-medium capitalize text-slate-600">{t.name}</p>
+          <table className="w-full">
+            <thead className="text-left text-slate-500">
+              <tr>{t.columns.map((c) => <th key={c} className="pr-3 font-normal">{c.replaceAll("_", " ")}</th>)}</tr>
+            </thead>
+            <tbody>
+              {t.rows.map((row, i) => (
+                <tr key={i} className="border-t border-slate-100">
+                  {t.columns.map((c) => <td key={c} className="pr-3">{row[c] === null || row[c] === undefined ? "—" : String(row[c])}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
       {sources.length > 0 && (
         <p className="text-slate-500">
           Sources: {sources.map((s) => `${s.source ?? "?"} (${s.table ?? "warehouse"}${s.fetched_at ? `, loaded ${new Date(s.fetched_at).toLocaleString()}` : ""})`).join("; ")}

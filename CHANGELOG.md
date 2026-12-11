@@ -2,6 +2,12 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Sprint 5, part 2: more rules and AI explanations)
+- Rule **wasted search terms**: Google Ads search terms over the last 30 days (to two days ago) with at least 10 clicks, at least ₹3,000 / US$40 cost and zero conversions, skipping terms already excluded; top 20 by cost, medium risk.
+- Rule **products with views but no sales**: GA4 product views (at least 300 in 14 days) with no Shopify orders in the same window; top 15, low risk.
+- dbt `stg_google_ads__search_term_daily` (every account's search query report), `stg_ga4__item_views_daily` (product id taken from the `shopify_<CC>_<product>_<variant>` item id), `stg_shopify__order_lines` (latest version of each order, test and cancelled orders excluded) and the `product_daily` mart.
+- AI explanations (`mos.recommendations.explain`): new Action Centre items can get a 2–4 sentence explanation written through the AI gateway from the item's own evidence, passed as untrusted data and checked against a schema. Any explanation that quotes a number not in the evidence is thrown away. Failures, budget limits or no configured provider leave the explanation empty; the deterministic summary always stands alone. The daily task does not pass a gateway yet, because no provider adapter is configured.
+- Action Centre page renders list evidence (search terms, products) as tables.
 ### Added (Sprint 5, part 1: Action Centre)
 - `recommendations` and `recommendation_comments` tables (Alembic 0004).
 - Deterministic rules (`mos.recommendations.rules`): **ROAS drop** (≥20% week on week, both weeks fully covered, minimum weekly spend), **tracking discrepancy** (Ads conversions = 0 on ≥2 days with spend and orders; or Ads conversions > 110% of Shopify orders), **low-CTR queries** (Search Console, page one, ≥1,000 impressions, CTR < 1%). Periods with missing days are skipped, never estimated. Evidence stores the numbers, thresholds, sources and load times.

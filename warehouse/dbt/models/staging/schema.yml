@@ -65,3 +65,23 @@ models:
         data_tests: [not_null]
       - name: rank
         data_tests: [not_null]
+
+  - name: stg_google_ads__search_term_daily
+    description: Google Ads search terms per brand x day x campaign (account currency).
+    columns:
+      - name: date
+        data_tests: [not_null]
+      - name: search_term
+        data_tests: [not_null]
+
+  - name: stg_ga4__item_views_daily
+    description: GA4 view_item events per brand x day x Shopify product id.
+    columns:
+      - name: product_id
+        data_tests: [not_null]
+
+  - name: stg_shopify__order_lines
+    description: Line items of non-test, non-cancelled Shopify orders (latest order version).
+    columns:
+      - name: order_id
+        data_tests: [not_null]
