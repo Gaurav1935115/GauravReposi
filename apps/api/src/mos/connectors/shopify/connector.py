@@ -22,6 +22,9 @@ from mos.connectors.shopify.transform import order_row, product_row, validate_or
 BATCH_SIZE = 500
 # Re-read a small overlap on every incremental run so orders updated in the same second aren't missed.
 OVERLAP = timedelta(minutes=2)
+# A brand-new connection's first incremental run only looks back this far. History is loaded by the bulk
+# backfill ("Import history"); paging a whole store (~1M orders) through the normal API takes many hours.
+INITIAL_LOOKBACK = timedelta(days=3)
 
 
 def _fmt(ts: datetime) -> str:
@@ -110,7 +113,10 @@ class ShopifyConnector(BaseConnector):
         self, stream: str, doc: str, cursor: dict[str, Any], key: str, page: int
     ) -> AsyncIterator[Batch]:
         since_raw = cursor.get(key)
-        since = datetime.fromisoformat(since_raw) - OVERLAP if since_raw else datetime(2000, 1, 1, tzinfo=UTC)
+        if since_raw:
+            since = datetime.fromisoformat(since_raw) - OVERLAP
+        else:
+            since = datetime.now(UTC) - INITIAL_LOOKBACK
         q = f"updated_at:>='{_fmt(since)}'"
         after: str | None = None
         high = since_raw

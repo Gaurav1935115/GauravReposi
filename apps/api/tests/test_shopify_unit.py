@@ -237,3 +237,24 @@ async def test_backfill_via_bulk_operation() -> None:
     ]
     assert sum(len(b.rows) for b in batches) == 5 and state["polls"] == 2
     assert batches[0].rows[0]["line_items"][0]["sku"] == "JP-10GB"
+
+
+async def test_first_incremental_run_looks_back_only_a_few_days() -> None:
+    """A new connection must not page the whole store through the regular API; history is the bulk backfill."""
+    seen: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        seen.append(body["variables"]["q"])
+        stream = "orders" if "orders(" in body["query"] else "products"
+        return httpx.Response(
+            200, json=gql({stream: {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}})
+        )
+
+    conn = ShopifyConnector(
+        ShopifyClient("x.myshopify.com", "tok", transport=transport(handler)), pii_key=KEY
+    )
+    [b async for b in conn.incremental_sync({})]
+    since = datetime.fromisoformat(seen[0].split("'")[1].replace("Z", "+00:00"))
+    age = datetime.now(UTC) - since
+    assert 2.9 < age.total_seconds() / 86400 < 3.1
