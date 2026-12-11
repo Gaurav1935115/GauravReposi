@@ -70,6 +70,21 @@ async def _fx_refresh() -> dict[str, Any]:
         )
 
 
+@app.task(name="mos.worker.tasks.run_recommendations")
+def run_recommendations() -> dict[str, Any]:
+    """Daily: evaluate the deterministic rules over the warehouse marts into the Action Centre."""
+    return asyncio.run(_run_recommendations())
+
+
+async def _run_recommendations() -> dict[str, Any]:
+    from mos.db import SessionLocal
+    from mos.metrics.warehouse import get_mart_reader
+    from mos.recommendations.engine import run
+
+    async with SessionLocal() as db:
+        return await run(db, get_mart_reader())
+
+
 async def _sync(cid: uuid.UUID, kind: str, window: tuple[datetime, datetime] | None = None) -> dict[str, Any]:
     from mos.db import SessionLocal
     from mos.sync.engine import run_sync

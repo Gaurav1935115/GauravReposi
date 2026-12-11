@@ -29,6 +29,7 @@ Version 0.1 · 2026-12-10 · Proposed. Two stores: **Postgres** (operational, tr
 | `webhook_events` | event_id (PK, idempotency), connection_id, topic, resource_id, received_at |
 
 ### Recommendations, actions, approvals (Action Centre)
+> **Built so far (2026-12-11, migration 0004):** `recommendations` (brand_id, rule_key, dedupe_key UNIQUE per brand, title, summary, explanation, evidence jsonb, risk, priority, status `open|approved|rejected|done|expired`, period_start/end, owner_user_id, decided_by/at, decision_note, last_seen_at) and `recommendation_comments`. The `actions` / approval-policy tables below arrive with the first executor (Phase 5).
 | Table | Key columns |
 |---|---|
 | `recommendations` | id, brand_id, agent_key, channel, entity_type, entity_ref, problem, evidence jsonb (metric refs + query ids), proposed_action jsonb, expected_impact jsonb (metric, low/mid/high, method), confidence (0–1 + label), priority, est_cost, risk_level, owner_user_id, approval_policy_id, success_criteria jsonb, status, dedup_key UNIQUE, created_at |

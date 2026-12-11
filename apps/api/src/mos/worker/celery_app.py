@@ -20,6 +20,11 @@ app.conf.update(
         # Hourly at :05, ahead of dbt at :20. Cheap (one request, ~150 rows); picks up the ECB's ~16:00 CET
         # publication within the hour and loads full history on the first run after a deploy.
         "fx-refresh": {"task": "mos.worker.tasks.fx_refresh", "schedule": crontab(minute=5)},
+        # Daily after the 07:20 dbt run, so the rules see yesterday's Ads and Shopify data.
+        "recommendations": {
+            "task": "mos.worker.tasks.run_recommendations",
+            "schedule": crontab(hour=7, minute=45),
+        },
     },
 )
 app.autodiscover_tasks(["mos.worker"])
