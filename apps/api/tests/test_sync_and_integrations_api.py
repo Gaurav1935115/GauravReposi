@@ -184,6 +184,8 @@ def test_integrations_api_permissions_and_actions(monkeypatch: pytest.MonkeyPatc
         "mos.worker.tasks.sync_connection",
         "mos.worker.tasks.backfill_connection",
     ]
+    # 1 Jan means midnight India time (the brand's reporting timezone), not midnight UTC.
+    assert queued[1][1][1] == "2019-12-31T18:30:00+00:00"
     assert o.get(f"/api/v1/integrations/{conn['id']}/runs").json() == []
 
     # Dev Dashboard app: client ID is stored in config; secret_ref points at the client secret.

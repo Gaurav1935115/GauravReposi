@@ -4,6 +4,7 @@ import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
@@ -15,7 +16,7 @@ from mos.auth.deps import require_brand_permission
 from mos.auth.rbac import Principal
 from mos.auth.sessions import current_principal
 from mos.db import get_session
-from mos.models import ApiUsage, DataQualityCheck, IntegrationConnection, SyncError, SyncRun
+from mos.models import ApiUsage, Brand, DataQualityCheck, IntegrationConnection, SyncError, SyncRun
 from mos.sync.factory import UnsupportedIntegration, build_connector
 
 router = APIRouter(prefix="/api/v1/integrations", tags=["integrations"])
@@ -324,7 +325,13 @@ async def backfill(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, str]:
     conn = await _get_conn(db, principal, cid, "integrations.manage")
-    start = datetime(body.start_date.year, body.start_date.month, body.start_date.day, tzinfo=UTC)
+    # The date means midnight in the brand's reporting timezone (IST): reports group orders by local day,
+    # so a UTC midnight would leave out the first hours of the chosen day.
+    brand = await db.get(Brand, conn.brand_id)
+    tz = ZoneInfo(brand.timezone if brand and brand.timezone else "UTC")
+    start = datetime(body.start_date.year, body.start_date.month, body.start_date.day, tzinfo=tz).astimezone(
+        UTC
+    )
     enqueue("mos.worker.tasks.backfill_connection", str(conn.id), start.isoformat())
     audit.record(
         db,
