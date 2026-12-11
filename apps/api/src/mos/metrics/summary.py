@@ -31,13 +31,18 @@ class Kpi:
     previous: Decimal | None
     days_covered: int
     days_in_period: int
+    previous_days_covered: int
     source: str
     fetched_at: datetime | None
     status: DataStatus
 
     @property
     def change(self) -> Decimal | None:
+        # Like-for-like only: a previous period with fewer days of data (e.g. before history was imported)
+        # would show a meaningless jump, so no change is reported until both periods are equally covered.
         if self.value is None or self.previous is None or self.previous == 0:
+            return None
+        if self.previous_days_covered < self.days_covered:
             return None
         return (self.value - self.previous) / abs(self.previous)
 
@@ -121,7 +126,7 @@ def summarise(rows: Sequence[Row], current: Range, previous: Range, now: datetim
     out: list[Kpi] = []
     for key, label, unit, measure, source, fetched_col in _spec():
         value, covered = measure(cur)
-        prev_value, _ = measure(prev)
+        prev_value, prev_covered = measure(prev)
         fetched = _latest(cur, fetched_col)
         out.append(
             Kpi(
@@ -132,6 +137,7 @@ def summarise(rows: Sequence[Row], current: Range, previous: Range, now: datetim
                 prev_value,
                 covered,
                 current.days,
+                prev_covered,
                 source,
                 fetched,
                 _status(fetched, value, now),

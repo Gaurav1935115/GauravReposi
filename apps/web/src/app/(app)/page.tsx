@@ -19,8 +19,13 @@ function KpiTile({ k, currency }: { k: Kpi; currency: string }) {
     `Source: ${k.source} (warehouse table brand_daily)`,
     k.fetched_at ? `Last loaded ${relativeTime(k.fetched_at)}` : "Never loaded",
     `Covers ${k.days_covered} of ${k.days_in_period} days`,
-    k.previous !== null ? `Previous period: ${formatValue(k.previous, k.unit, currency)}` : "No previous-period data",
-  ].join("\n");
+    k.previous !== null
+      ? `Previous period: ${formatValue(k.previous, k.unit, currency)} (${k.previous_days_covered} days of data)`
+      : "No previous-period data",
+    k.value !== null && k.change === null && k.previous !== null
+      ? "No % change shown: the previous period has fewer days of data"
+      : "",
+  ].filter(Boolean).join("\n");
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4" title={tip}>
       <div className="text-xs text-slate-500">{k.label}</div>

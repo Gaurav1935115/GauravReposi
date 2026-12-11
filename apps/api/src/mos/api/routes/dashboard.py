@@ -34,6 +34,7 @@ class KpiOut(BaseModel):
     change: Decimal | None
     days_covered: int
     days_in_period: int
+    previous_days_covered: int
     source: str
     fetched_at: datetime | None
     data_status: str
@@ -118,6 +119,7 @@ async def summary(
                         previous=k.previous,
                         change=k.change,
                         days_covered=k.days_covered,
+                        previous_days_covered=k.previous_days_covered,
                         days_in_period=k.days_in_period,
                         source=k.source,
                         fetched_at=k.fetched_at,
