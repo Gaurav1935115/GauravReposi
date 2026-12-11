@@ -72,14 +72,16 @@ export default function IntegrationsPage() {
 
   const manageable = (me?.brands ?? []).filter((b) => b.permissions.includes("integrations.manage"));
 
-  const act = async (fn: () => Promise<unknown>, ok: string) => {
+  const act = async (fn: () => Promise<unknown>, ok: string): Promise<boolean> => {
     setMessage(null);
     try {
       await fn();
       setMessage(ok);
       setReloadKey((k) => k + 1);
+      return true;
     } catch (e) {
       setMessage(e instanceof ApiError ? e.message : "Something went wrong");
+      return false;
     }
   };
 
@@ -199,12 +201,18 @@ export default function IntegrationsPage() {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           const form = e.currentTarget;
+          const target = String(f.get("brand_id"));
+          // The list shows only the brand picked in the header, so say where a new connection went.
+          const hidden = brand && brand.id !== target ? ` Switch the brand at the top to ${brandName(target)} to see it.` : "";
           void act(() => api("/api/v1/integrations", { method: "POST", body: JSON.stringify({
             brand_id: f.get("brand_id"), integration_key: "shopify", external_account_id: f.get("shop"),
             display_name: f.get("name"), secret_ref: f.get("secret_ref"),
             client_id: String(f.get("client_id") ?? "").trim() || null,
             webhook_secret_ref: f.get("webhook_secret_ref") || null,
-          }) }), "Connection added. Use Test connection next.").then(() => form.reset());
+          }) }), `Connection added to ${brandName(target)}. Use Test connection next.${hidden}`).then((ok) => {
+            // Keep what was typed when the request fails, so it can be corrected.
+            if (ok) form.reset();
+          });
         }}>
           <h2 className="font-medium">Connect a Shopify store</h2>
           <p className="text-xs text-slate-500">
@@ -214,7 +222,7 @@ export default function IntegrationsPage() {
             reference (gsm:projects/…/secrets/…/versions/latest): secrets are never typed into or stored by this app.
           </p>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <select name="brand_id" required className="rounded border border-slate-300 px-2 py-1">
+            <select name="brand_id" required defaultValue={brand?.id ?? manageable[0]?.id} className="rounded border border-slate-300 px-2 py-1">
               {manageable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
             <input name="shop" required placeholder="store.myshopify.com" className="rounded border border-slate-300 px-2 py-1" />
@@ -224,6 +232,8 @@ export default function IntegrationsPage() {
             <input name="webhook_secret_ref" placeholder="Webhook secret reference (optional)" className="rounded border border-slate-300 px-2 py-1" />
           </div>
           <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Add connection</button>
+          {/* The page-level message is far above this form, so repeat it here where the person is looking. */}
+          {message && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}
     </section>
