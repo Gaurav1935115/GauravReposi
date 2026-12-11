@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Sprint 3, part 2: FX)
+- ECB euro reference rates: worker task `fx_refresh` (hourly at :05; first run loads from 2020-01-01, later runs re-read 7 days) writes `raw_fx.ecb_rates`; dbt `stg_fx__ecb_rates` and `fx_daily` (every day and currency, carried forward over weekends/holidays for at most 7 days).
+- `brand_daily` converts orders whose Shopify money is not the brand's base currency (some ETravelSim orders are EUR, GBP, ZAR, ...) at the order date's ECB rate. Orders without a usable rate are counted in `orders_unconverted` and left out of revenue (`revenue_complete = false`).
 ### Added (Sprint 3, part 1)
 - dbt warehouse models (`warehouse/dbt`): `stg_shopify__orders` (latest version of each order), `stg_google_ads__campaign_daily` (Matrix, from the Google Ads BigQuery transfer), `stg_ga4__sessions_daily` (both brands, native export, incremental with a 3-day lookback, by default channel group) and the `brand_daily` mart (orders, revenue, refunds, ad spend/clicks/conversions, sessions, ROAS, per-source freshness). Tests: unique keys, one order per brand, one Ads partition per day, no ROAS across currencies.
 - `mos-dbt` Cloud Run job (`dbt build`) started hourly by Cloud Scheduler; `dbt` image built by the deploy workflow; CI runs `dbt parse --warn-error` and builds the image.

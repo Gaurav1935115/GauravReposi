@@ -1,6 +1,7 @@
 """Celery app. Runs as hosted workers + a single beat instance (never on a laptop)."""
 
 from celery import Celery
+from celery.schedules import crontab
 
 from mos.config import get_settings
 
@@ -16,6 +17,9 @@ app.conf.update(
     beat_schedule={
         "heartbeat": {"task": "mos.worker.tasks.heartbeat", "schedule": 300.0},
         "schedule-due-syncs": {"task": "mos.worker.tasks.schedule_due_syncs", "schedule": 300.0},
+        # Hourly at :05, ahead of dbt at :20. Cheap (one request, ~150 rows); picks up the ECB's ~16:00 CET
+        # publication within the hour and loads full history on the first run after a deploy.
+        "fx-refresh": {"task": "mos.worker.tasks.fx_refresh", "schedule": crontab(minute=5)},
     },
 )
 app.autodiscover_tasks(["mos.worker"])

@@ -4,9 +4,9 @@ models:
   - name: brand_daily
     description: >
       One row per brand and business day: Shopify orders and revenue, Google Ads spend and results,
-      GA4 sessions. Revenue is in the brand base currency (currency) and covers only orders in that
-      currency; orders_other_currency counts the rest and revenue_complete flags days where none were
-      left out. Ad money is in ad_currency; GA4 revenue in USD. blended_roas = net_revenue / ad_cost,
+      GA4 sessions. Revenue is in the brand base currency (currency); orders in other currencies
+      (orders_other_currency) are converted at the ECB reference rate for the order date, and any
+      without a rate are counted in orders_unconverted and left out (revenue_complete = false). Ad money is in ad_currency; GA4 revenue in USD. blended_roas = net_revenue / ad_cost,
       only when both use one currency.
     columns:
       - name: brand_date_key
@@ -17,3 +17,11 @@ models:
         data_tests: [not_null]
       - name: currency
         data_tests: [{ accepted_values: { arguments: { values: ['INR', 'USD'] } } }]
+
+  - name: fx_daily
+    description: ECB euro reference rate (units per 1 EUR) for every day and currency, carried forward up to 7 days.
+    columns:
+      - name: currency_date_key
+        data_tests: [unique, not_null]
+      - name: currency
+        data_tests: [not_null]

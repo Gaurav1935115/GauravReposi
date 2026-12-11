@@ -13,6 +13,18 @@ sources:
     tables:
       - name: orders
 
+  - name: raw_fx
+    description: ECB euro reference rates written by the worker's fx_refresh task (units per 1 EUR).
+    database: "{{ var('raw_project') or target.project }}"
+    schema: raw_fx
+    config:
+      loaded_at_field: _ingested_at
+      freshness:
+        warn_after: { count: 30, period: hour }
+        error_after: { count: 96, period: hour }
+    tables:
+      - name: ecb_rates
+
   - name: google_ads
     description: Google Ads Data Transfer for the Matrix account 348-127-1595 (partition date = segments_date).
     database: "{{ var('source_project') }}"

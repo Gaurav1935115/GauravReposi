@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from mos.worker.celery_app import app
@@ -34,6 +34,40 @@ def schedule_due_syncs() -> int:
     for cid in ids:
         sync_connection.delay(str(cid), "incremental")
     return len(ids)
+
+
+@app.task(name="mos.worker.tasks.fx_refresh", bind=True, max_retries=3, default_retry_delay=600)
+def fx_refresh(self: Any) -> dict[str, Any]:
+    """Daily ECB reference rates into raw_fx.ecb_rates (warehouse-only: skipped without the BigQuery sink)."""
+    try:
+        return asyncio.run(_fx_refresh())
+    except Exception as e:  # noqa: BLE001 - network/HTTP errors: retry later
+        raise self.retry(exc=e) from e
+
+
+async def _fx_refresh() -> dict[str, Any]:
+    import httpx
+
+    from mos.fx import ecb
+    from mos.sinks import BigQuerySink
+    from mos.sync.factory import build_sink
+
+    sink = build_sink()
+    if not isinstance(sink, BigQuerySink):
+        return {"skipped": "no warehouse sink configured"}
+
+    async def last_loaded() -> date | None:
+        ts = sink.latest_updated_at("fx", "ecb_rates")
+        return ts.date() if ts else None
+
+    async with httpx.AsyncClient() as client:
+        return await ecb.refresh(
+            sink=sink,
+            client=client,
+            last_loaded=last_loaded,
+            today=datetime.now(UTC).date(),
+            run_id=f"fx-{uuid.uuid4()}",
+        )
 
 
 async def _sync(cid: uuid.UUID, kind: str, window: tuple[datetime, datetime] | None = None) -> dict[str, Any]:
