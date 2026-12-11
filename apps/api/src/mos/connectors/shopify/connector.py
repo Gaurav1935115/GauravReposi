@@ -25,6 +25,9 @@ OVERLAP = timedelta(minutes=2)
 # A brand-new connection's first incremental run only looks back this far. History is loaded by the bulk
 # backfill ("Import history"); paging a whole store (~1M orders) through the normal API takes many hours.
 INITIAL_LOOKBACK = timedelta(days=3)
+# Incremental runs never reach back further than this, even with an old cursor (e.g. a run left over from
+# before INITIAL_LOOKBACK existed, or a long outage). Older gaps are filled by "Import history".
+MAX_CATCH_UP = timedelta(days=30)
 
 
 def _fmt(ts: datetime) -> str:
@@ -113,10 +116,11 @@ class ShopifyConnector(BaseConnector):
         self, stream: str, doc: str, cursor: dict[str, Any], key: str, page: int
     ) -> AsyncIterator[Batch]:
         since_raw = cursor.get(key)
+        now = datetime.now(UTC)
         if since_raw:
-            since = datetime.fromisoformat(since_raw) - OVERLAP
+            since = max(datetime.fromisoformat(since_raw) - OVERLAP, now - MAX_CATCH_UP)
         else:
-            since = datetime.now(UTC) - INITIAL_LOOKBACK
+            since = now - INITIAL_LOOKBACK
         q = f"updated_at:>='{_fmt(since)}'"
         after: str | None = None
         high = since_raw

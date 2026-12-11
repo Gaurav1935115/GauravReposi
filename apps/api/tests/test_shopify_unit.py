@@ -255,6 +255,11 @@ async def test_first_incremental_run_looks_back_only_a_few_days() -> None:
         ShopifyClient("x.myshopify.com", "tok", transport=transport(handler)), pii_key=KEY
     )
     [b async for b in conn.incremental_sync({})]
-    since = datetime.fromisoformat(seen[0].split("'")[1].replace("Z", "+00:00"))
-    age = datetime.now(UTC) - since
-    assert 2.9 < age.total_seconds() / 86400 < 3.1
+    [b async for b in conn.incremental_sync({"orders_updated_at": "2020-12-08T12:08:16+00:00"})]
+
+    def age_days(q: str) -> float:
+        since = datetime.fromisoformat(q.split("'")[1].replace("Z", "+00:00"))
+        return (datetime.now(UTC) - since).total_seconds() / 86400
+
+    assert 2.9 < age_days(seen[0]) < 3.1  # new connection
+    assert 29.9 < age_days(seen[2]) < 30.1  # stale cursor is capped
