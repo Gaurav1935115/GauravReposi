@@ -46,18 +46,32 @@ shopify as (
 ),
 
 ads as (
+  -- Ad money converted from the account currency to the brand base currency at the day's ECB rate;
+  -- a day without a usable rate keeps ad_cost null rather than mixing currencies.
   select
-    brand,
-    date,
-    any_value(currency) as ad_currency,
-    sum(impressions) as ad_impressions,
-    sum(clicks) as ad_clicks,
-    sum(cost) as ad_cost,
-    sum(conversions) as ad_conversions,
-    sum(conversions_value) as ad_conversions_value,
-    max(_fetched_at) as ads_fetched_at
-  from {{ ref('stg_google_ads__campaign_daily') }}
-  group by brand, date
+    a.brand,
+    a.date,
+    any_value(b.base_currency) as ad_currency,
+    sum(a.impressions) as ad_impressions,
+    sum(a.clicks) as ad_clicks,
+    sum(round(a.cost * b.fx_factor, 2)) as ad_cost,
+    sum(a.conversions) as ad_conversions,
+    sum(a.conversions_value * cast(b.fx_factor as float64)) as ad_conversions_value,
+    logical_or(b.fx_factor is null) as ad_fx_missing,
+    max(a._fetched_at) as ads_fetched_at
+  from {{ ref('stg_google_ads__campaign_daily') }} as a
+  cross join unnest([struct(
+    case a.brand
+      {%- for b, cur in var('brand_base_currency').items() %} when '{{ b }}' then '{{ cur }}'{% endfor %}
+    end as base_currency
+  )]) as bc
+  left join {{ ref('fx_daily') }} as fx_from on fx_from.date = a.date and fx_from.currency = a.currency
+  left join {{ ref('fx_daily') }} as fx_to on fx_to.date = a.date and fx_to.currency = bc.base_currency
+  cross join unnest([struct(
+    bc.base_currency,
+    if(a.currency = bc.base_currency, cast(1 as numeric), safe_divide(fx_to.per_eur, fx_from.per_eur)) as fx_factor
+  )]) as b
+  group by a.brand, a.date
 ),
 
 ga4 as (
@@ -95,14 +109,15 @@ select
   a.ad_currency,
   a.ad_impressions,
   a.ad_clicks,
-  a.ad_cost,
+  if(a.ad_fx_missing, null, a.ad_cost) as ad_cost,
   a.ad_conversions,
-  a.ad_conversions_value,
+  if(a.ad_fx_missing, null, a.ad_conversions_value) as ad_conversions_value,
   g.sessions,
   g.ga4_transactions,
   g.ga4_revenue_usd,
   case
-    when a.ad_cost > 0 and s.currency = a.ad_currency then round(s.net_revenue / a.ad_cost, 4)
+    when not a.ad_fx_missing and a.ad_cost > 0 and s.currency = a.ad_currency
+      then round(s.net_revenue / a.ad_cost, 4)
   end as blended_roas,
   case when g.sessions > 0 then round(safe_divide(s.orders, g.sessions), 6) end as conversion_rate,
   s.shopify_fetched_at,

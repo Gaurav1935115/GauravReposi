@@ -6,7 +6,7 @@ Researched 2026-12-10 from vendor documentation (links at bottom). Quotas and pr
 | Source | Matrix | ETravelSim | How observed |
 |---|---|---|---|
 | Shopify Admin | **Not connected** | Connected (Shopify Plus, base USD, IST, ~959k orders, ~495 products, 11 locales, 17 markets) | Shopify connector |
-| Google Ads | Account 348-127-1595 | **Not connected** | Windsor.ai |
+| Google Ads | "Matrix (new)" 976-155-2799 (no BigQuery transfer yet) | 348-127-1595 (named "Matrix" but ETravelSim's, confirmed by Gaurav 2026-12-11; BigQuery transfer in `google_ads_data`) | Windsor.ai; Gaurav |
 | GA4 | **Not connected** | Properties 285789014, 322453884 (+ Firebase app 456099408) | Windsor.ai |
 | Search Console | **Not connected** | sc-domain:etravelsim.com, shop.in., esim. subdomains | Windsor.ai |
 | Merchant Center | **Not connected** | 492245114 | Windsor.ai |

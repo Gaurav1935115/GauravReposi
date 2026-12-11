@@ -20,6 +20,11 @@ vars:
   # Brand slug -> base (reporting) currency. Some ETravelSim orders carry a non-USD "shop money"
   # currency (EUR, GBP, ...); until FX conversion lands they are counted but kept out of revenue.
   brand_base_currency: { matrix: INR, etravelsim: USD }
+  # Google Ads customer id -> brand (confirmed by Gaurav 2026-12-11). The account named "Matrix"
+  # (348-127-1595) is ETravelSim's; Matrix's own is "Matrix (new)" (976-155-2799). An account whose
+  # BigQuery Data Transfer tables don't exist yet is skipped at run time and picked up once they do.
+  google_ads_accounts: { "3481271595": etravelsim, "9761552799": matrix }
+  google_ads_dataset: google_ads_data
   # Days of GA4 export to re-read on each incremental run (late-arriving events, export restatements).
   ga4_lookback_days: 3
 

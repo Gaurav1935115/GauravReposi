@@ -1,6 +1,5 @@
--- The transfer writes one partition per day; a second copy would double spend.
-select segments_date, count(distinct date(_partitiontime)) as partitions
-from {{ source('google_ads', 'campaign_basic_stats') }}
-where segments_date >= date_sub(current_date(), interval 60 day)
-group by segments_date
-having count(distinct date(_partitiontime)) > 1
+-- The transfer keeps one copy of each day in the partition for that day (_PARTITIONTIME = segments_date).
+-- A copy in any other partition would double spend; it shows up as a newer partition than the row's date.
+select brand, customer_id, date, _fetched_at
+from {{ ref('stg_google_ads__campaign_daily') }}
+where date(_fetched_at) != date
