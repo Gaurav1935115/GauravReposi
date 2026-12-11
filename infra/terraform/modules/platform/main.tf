@@ -124,3 +124,14 @@ resource "google_redis_instance" "mos" {
   labels             = local.labels
   depends_on         = [google_project_service.enabled]
 }
+
+# ---- BigQuery raw layer (one dataset per source; dbt builds staging/marts on top) ------------------
+resource "google_bigquery_dataset" "raw" {
+  for_each    = toset(var.raw_sources)
+  project     = var.project_id
+  dataset_id  = "raw_${each.value}"
+  location    = var.bigquery_location
+  description = "Raw ${each.value} rows as loaded by the connector (JSON payload, partitioned by ingest time)."
+  labels      = merge(local.labels, { layer = "raw" })
+  depends_on  = [google_project_service.enabled]
+}

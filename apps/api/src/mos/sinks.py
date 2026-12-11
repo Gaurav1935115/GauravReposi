@@ -53,6 +53,18 @@ class BigQuerySink:  # pragma: no cover - exercised in staging against a real pr
         self._bq = bigquery
         self.client = bigquery.Client(project=project, location=location)
         self.project = project
+        self.location = location
+        self._datasets: set[str] = set()
+
+    def _ensure_dataset(self, dataset_id: str) -> None:
+        """raw_* datasets normally come from Terraform; this covers a new source before infra catches up."""
+        if dataset_id in self._datasets:
+            return
+        ds = self._bq.Dataset(f"{self.project}.{dataset_id}")
+        ds.location = self.location
+        ds.labels = {"app": "marketing-os", "layer": "raw"}
+        self.client.create_dataset(ds, exists_ok=True)
+        self._datasets.add(dataset_id)
 
     def write(
         self, *, brand_slug: str, source: str, stream: str, rows: list[dict[str, Any]], sync_run_id: str
@@ -60,6 +72,7 @@ class BigQuerySink:  # pragma: no cover - exercised in staging against a real pr
         if not rows:
             return 0
         bq = self._bq
+        self._ensure_dataset(f"raw_{source}")
         table = f"{self.project}.raw_{source}.{stream}"
         job_config = bq.LoadJobConfig(
             source_format=bq.SourceFormat.NEWLINE_DELIMITED_JSON,

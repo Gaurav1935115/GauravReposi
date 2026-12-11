@@ -3,6 +3,7 @@ All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
 ### Fixed
+- BigQuery `raw_shopify` dataset is created by Terraform (location US), and the BigQuery sink creates a missing `raw_<source>` dataset before loading. The first live sync fetched 500 valid orders and then failed with "dataset not found".
 - Shopify order queries no longer select `customer { id }` unless the app holds the `read_customers` scope (detected at sync time; config `customer_ids` overrides), because Shopify rejects the whole query without it. Without the scope `customer_hash` is empty and repeat-customer/LTV metrics are unavailable.
 - Shopify: a new connection's first incremental sync looks back 3 days instead of paging the whole store through the regular API (≈96k calls for ETravelSim's ~959k orders). Incremental runs also never reach back more than 30 days, even with an old cursor. History comes from the bulk "Import history" backfill.
 - Staging deploy tags images per workflow run. Re-running a deploy for the same commit reused the tag, so Terraform saw no change and the web app kept the build without the Google sign-in client ID.

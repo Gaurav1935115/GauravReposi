@@ -68,3 +68,9 @@ variable "deletion_protection" {
   default     = true
   description = "Protects Cloud SQL and Cloud Run from terraform destroy."
 }
+
+variable "raw_sources" {
+  type        = list(string)
+  default     = ["shopify"]
+  description = "Connector sources that get a raw_<source> BigQuery dataset."
+}
