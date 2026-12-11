@@ -18,7 +18,8 @@ provider `github-repo`, limited to this repository) as `github-deployer@marketin
 2. builds and pushes `api` and `web` images tagged with the commit SHA,
 3. runs `terraform apply`,
 4. runs the `mos-migrate` Cloud Run job (`alembic upgrade head`),
-5. checks `/healthz` on the API and `/login` on the web app.
+5. checks `/ready` on the API, `/login` on the web app, and that the web app's `/api` proxy reaches the API.
+   (Cloud Run's front end answers `/healthz` itself with a 404, so public checks use `/health` and `/ready`.)
 
 Repository variables (Settings → Secrets and variables → Actions → Variables; none are secrets):
 
