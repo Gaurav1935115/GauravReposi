@@ -1,18 +1,19 @@
 # Project Status
 
-_Last updated: 2026-12-11 08:30 IST_
+_Last updated: 2026-12-11 11:45 IST_
 
 ## Current phase
-**Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` on 2026-12-11, with Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix. Shopify Dev Dashboard (client-credentials) auth in review.
+**Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` on 2026-12-11, with Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix. Shopify Dev Dashboard (client-credentials) auth merged. Staging infrastructure (Terraform + deploy workflow) in review; deploys stay off until `STAGING_DEPLOY_ENABLED` is set.
 
 ## Done
 - Environment inspected (see API_INTEGRATIONS.md §1).
 - Documentation set drafted.
 
 ## Blockers / needed from Gaurav
-1. Shopify Dev Dashboard app (read-only: read_orders, read_all_orders, read_products; Level 1 protected customer data) installed on ETravelSim and Matrix; client secret stored in Secret Manager (app created 2026-12-11; install + secret pending), plus Matrix's myshopify domain. Until then the Shopify connector is tested only on synthetic fixtures.
-2. Credentials checklist C1–C10 (API_INTEGRATIONS.md §4).
-3. Confirm assumptions A1–A5 (PRODUCT_REQUIREMENTS.md §8).
+1. Shopify: app installed on both stores and client secret stored in visa-xo3lly Secret Manager (2026-12-11). After the first staging deploy, grant `mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com` access to that secret (infra/terraform/README.md). Until then the connector is tested only on synthetic fixtures.
+2. Staging deploy: set GitHub repository variables `STAGING_DEPLOY_ENABLED=true` and `BOOTSTRAP_OWNER_EMAIL`, and create the Google Workspace OAuth web client (`OIDC_CLIENT_ID`) so people can sign in.
+3. Credentials checklist C1–C10 (API_INTEGRATIONS.md §4).
+4. Confirm assumptions A1–A5 (PRODUCT_REQUIREMENTS.md §8).
 
 ## Phase 0 scaffold (2026-12-10)
 Verified in the build container: 40 backend tests pass (RBAC matrix and cross-brand isolation, action gate, redaction,
