@@ -106,7 +106,7 @@ class BigQuerySink:  # pragma: no cover - exercised in staging against a real pr
         if not (_IDENT.match(source) and _IDENT.match(stream)):
             raise ValueError("source and stream must be plain identifiers")
         # Identifiers are validated above and come from code, never from user input.
-        sql = f"select max(updated_at) as m from `{self.project}.raw_{source}.{stream}`"  # noqa: S608
+        sql = f"select max(updated_at) as m from `{self.project}.raw_{source}.{stream}`"  # noqa: S608  # nosec B608 - validated identifiers
         try:
             rows = list(self.client.query(sql).result())
         except NotFound:
