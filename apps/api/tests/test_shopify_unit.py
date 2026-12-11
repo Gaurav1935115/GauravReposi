@@ -237,3 +237,60 @@ async def test_backfill_via_bulk_operation() -> None:
     ]
     assert sum(len(b.rows) for b in batches) == 5 and state["polls"] == 2
     assert batches[0].rows[0]["line_items"][0]["sku"] == "JP-10GB"
+
+
+async def test_first_incremental_run_looks_back_only_a_few_days() -> None:
+    """A new connection must not page the whole store through the regular API; history is the bulk backfill."""
+    seen: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        seen.append(body["variables"]["q"])
+        stream = "orders" if "orders(" in body["query"] else "products"
+        return httpx.Response(
+            200, json=gql({stream: {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}})
+        )
+
+    conn = ShopifyConnector(
+        ShopifyClient("x.myshopify.com", "tok", transport=transport(handler)), pii_key=KEY
+    )
+    [b async for b in conn.incremental_sync({})]
+    [b async for b in conn.incremental_sync({"orders_updated_at": "2020-12-08T12:08:16+00:00"})]
+
+    def age_days(q: str) -> float:
+        since = datetime.fromisoformat(q.split("'")[1].replace("Z", "+00:00"))
+        return (datetime.now(UTC) - since).total_seconds() / 86400
+
+    assert 2.9 < age_days(seen[0]) < 3.1  # new connection
+    assert 29.9 < age_days(seen[2]) < 30.1  # stale cursor is capped
+
+
+def test_customer_id_only_requested_when_opted_in() -> None:
+    """Without read_customers, Shopify rejects any query that selects customer { id }."""
+    from mos.connectors.shopify import queries
+
+    assert "customer {" not in queries.orders_page()
+    assert "customer {" not in queries.orders_bulk_inner("created_at:>='2020-12-01'")
+    assert "customer { id }" in queries.orders_page(customer_ids=True)
+    assert "customer { id }" in queries.orders_bulk_inner("x", customer_ids=True)
+    assert order_row({**ORDER, "customer": None}, pii_key=KEY)["customer_hash"] is None
+
+
+async def test_customer_ids_detected_from_granted_scopes() -> None:
+    for scopes, expected in ((["read_orders"], False), (["read_customers", "read_orders"], True)):
+        sent: list[str] = []
+
+        def handler(req: httpx.Request, scopes: list[str] = scopes, sent: list[str] = sent) -> httpx.Response:
+            body = json.loads(req.content)
+            if "currentAppInstallation" in body["query"]:
+                data = {"currentAppInstallation": {"accessScopes": [{"handle": h} for h in scopes]}}
+                return httpx.Response(200, json=gql(data))
+            sent.append(body["query"])
+            stream = "orders" if "orders(" in body["query"] else "products"
+            info = {"hasNextPage": False, "endCursor": None}
+            return httpx.Response(200, json=gql({stream: {"pageInfo": info, "nodes": []}}))
+
+        client = ShopifyClient("x.myshopify.com", "tok", transport=transport(handler))
+        conn = ShopifyConnector(client, pii_key=KEY, customer_ids=None)
+        [b async for b in conn.incremental_sync({})]
+        assert ("customer { id }" in sent[0]) is expected

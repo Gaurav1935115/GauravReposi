@@ -21,7 +21,12 @@ def build_connector(conn: IntegrationConnection, secrets: SecretStore | None = N
         client = ShopifyClient(
             shop_domain=conn.external_account_id, access_token=shopify_tokens(conn, secrets)
         )
-        return ShopifyConnector(client, pii_key=settings.pii_hash_key.get_secret_value().encode())
+        return ShopifyConnector(
+            client,
+            pii_key=settings.pii_hash_key.get_secret_value().encode(),
+            # Hashed customer ids when the app holds read_customers; a config value overrides detection.
+            customer_ids=(conn.config or {}).get("customer_ids"),
+        )
     raise UnsupportedIntegration(conn.integration_key)
 
 

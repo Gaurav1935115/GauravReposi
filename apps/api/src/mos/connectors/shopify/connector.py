@@ -22,6 +22,12 @@ from mos.connectors.shopify.transform import order_row, product_row, validate_or
 BATCH_SIZE = 500
 # Re-read a small overlap on every incremental run so orders updated in the same second aren't missed.
 OVERLAP = timedelta(minutes=2)
+# A brand-new connection's first incremental run only looks back this far. History is loaded by the bulk
+# backfill ("Import history"); paging a whole store (~1M orders) through the normal API takes many hours.
+INITIAL_LOOKBACK = timedelta(days=3)
+# Incremental runs never reach back further than this, even with an old cursor (e.g. a run left over from
+# before INITIAL_LOOKBACK existed, or a long outage). Older gaps are filled by "Import history".
+MAX_CATCH_UP = timedelta(days=30)
 
 
 def _fmt(ts: datetime) -> str:
@@ -38,8 +44,11 @@ class ShopifyConnector(BaseConnector):
         pii_key: bytes,
         poll_seconds: float = 10.0,
         download_transport: httpx.AsyncBaseTransport | None = None,
+        customer_ids: bool | None = False,
     ) -> None:
         self.client = client
+        # Requires the read_customers scope. None = detect from the scopes the app was granted.
+        self.customer_ids = customer_ids
         self.pii_key = pii_key
         self.poll_seconds = poll_seconds
         self.download_transport = download_transport
@@ -53,6 +62,11 @@ class ShopifyConnector(BaseConnector):
             return ConnectionStatus.DEGRADED
         return ConnectionStatus.CONNECTED
 
+    async def _customer_ids(self) -> bool:
+        if self.customer_ids is None:
+            self.customer_ids = "read_customers" in await self.scopes_granted()
+        return self.customer_ids
+
     async def scopes_granted(self) -> list[str]:
         data = await self.client.query("{ currentAppInstallation { accessScopes { handle } } }")
         return sorted(s["handle"] for s in data["currentAppInstallation"]["accessScopes"])
@@ -60,7 +74,7 @@ class ShopifyConnector(BaseConnector):
     # ---- backfill -----------------------------------------------------------------------
     async def backfill(self, start: datetime, end: datetime) -> AsyncIterator[Batch]:
         search = f"created_at:>='{_fmt(start)}' AND created_at:<'{_fmt(end)}'"
-        inner = queries.ORDERS_BULK_INNER % search.replace('"', '\\"')
+        inner = queries.orders_bulk_inner(search, customer_ids=await self._customer_ids())
         data = await self.client.query(queries.BULK_RUN, {"q": inner})
         result = data["bulkOperationRunQuery"]
         if result["userErrors"]:
@@ -99,7 +113,13 @@ class ShopifyConnector(BaseConnector):
     # ---- incremental ----------------------------------------------------------------------
     async def incremental_sync(self, cursor: dict[str, Any] | None) -> AsyncIterator[Batch]:
         cursor = dict(cursor or {})
-        async for batch in self._paged("orders", queries.ORDERS_PAGE, cursor, "orders_updated_at", page=10):
+        async for batch in self._paged(
+            "orders",
+            queries.orders_page(customer_ids=await self._customer_ids()),
+            cursor,
+            "orders_updated_at",
+            page=10,
+        ):
             yield batch
         async for batch in self._paged(
             "products", queries.PRODUCTS_PAGE, cursor, "products_updated_at", page=25
@@ -110,7 +130,11 @@ class ShopifyConnector(BaseConnector):
         self, stream: str, doc: str, cursor: dict[str, Any], key: str, page: int
     ) -> AsyncIterator[Batch]:
         since_raw = cursor.get(key)
-        since = datetime.fromisoformat(since_raw) - OVERLAP if since_raw else datetime(2000, 1, 1, tzinfo=UTC)
+        now = datetime.now(UTC)
+        if since_raw:
+            since = max(datetime.fromisoformat(since_raw) - OVERLAP, now - MAX_CATCH_UP)
+        else:
+            since = now - INITIAL_LOOKBACK
         q = f"updated_at:>='{_fmt(since)}'"
         after: str | None = None
         high = since_raw
