@@ -136,3 +136,27 @@ resource "google_bigquery_dataset" "raw" {
   labels      = merge(local.labels, { layer = "raw" })
   depends_on  = [google_project_service.enabled]
 }
+
+# Created up front (same schema the sink uses) so dbt's source exists before the first FX fetch; a missing
+# source table would fail every `dbt build`.
+resource "google_bigquery_table" "fx_ecb_rates" {
+  project             = var.project_id
+  dataset_id          = google_bigquery_dataset.raw["fx"].dataset_id
+  table_id            = "ecb_rates"
+  deletion_protection = var.deletion_protection
+  labels              = merge(local.labels, { layer = "raw" })
+
+  time_partitioning {
+    type  = "DAY"
+    field = "_ingested_at"
+  }
+
+  schema = jsonencode([
+    { name = "_brand", type = "STRING", mode = "REQUIRED" },
+    { name = "_sync_run_id", type = "STRING", mode = "REQUIRED" },
+    { name = "_ingested_at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "id", type = "STRING", mode = "NULLABLE" },
+    { name = "updated_at", type = "TIMESTAMP", mode = "NULLABLE" },
+    { name = "payload", type = "JSON", mode = "NULLABLE" },
+  ])
+}
