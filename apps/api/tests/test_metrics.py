@@ -135,3 +135,36 @@ def test_no_change_against_a_less_covered_previous_period() -> None:
     k = kpis(rows, cur, prev)["orders"]
     assert k.previous == Decimal("1") and k.previous_days_covered == 1 and k.days_covered == 2
     assert k.change is None
+
+
+def test_search_kpis_weight_position_by_impressions() -> None:
+    from datetime import UTC, date, datetime
+
+    from mos.metrics.periods import Range
+    from mos.metrics.summary import summarise
+
+    now = datetime(2026, 12, 11, tzinfo=UTC)
+    rows = [
+        {
+            "date": date(2026, 12, 9),
+            "search_clicks": 10,
+            "search_impressions": 100,
+            "search_position_weighted": 300,
+            "search_fetched_at": now,
+        },
+        {
+            "date": date(2026, 12, 10),
+            "search_clicks": 30,
+            "search_impressions": 300,
+            "search_position_weighted": 1500,
+            "search_fetched_at": now,
+        },
+    ]
+    cur = Range(date(2026, 12, 9), date(2026, 12, 10))
+    prev = Range(date(2026, 12, 7), date(2026, 12, 8))
+    k = {x.key: x for x in summarise(rows, cur, prev, now)}
+    assert k["search_clicks"].value == 40
+    assert k["search_ctr"].value == Decimal("0.1")
+    assert k["search_position"].value == Decimal("4.5")  # (300 + 1500) / 400, not the mean of 3 and 5
+    assert k["search_position"].unit == "position" and not k["search_position"].higher_is_better
+    assert k["search_clicks"].status == "live" and k["orders"].status == "unavailable"

@@ -2,6 +2,8 @@
 
 from mos.config import get_settings
 from mos.connectors.base import BaseConnector
+from mos.connectors.search_console.client import SearchConsoleClient, TokenSource, adc_token_source
+from mos.connectors.search_console.connector import SearchConsoleConnector
 from mos.connectors.shopify.auth import ClientCredentialsToken, StaticToken, TokenProvider
 from mos.connectors.shopify.client import ShopifyClient
 from mos.connectors.shopify.connector import ShopifyConnector
@@ -27,7 +29,14 @@ def build_connector(conn: IntegrationConnection, secrets: SecretStore | None = N
             # Hashed customer ids when the app holds read_customers; a config value overrides detection.
             customer_ids=(conn.config or {}).get("customer_ids"),
         )
+    if conn.integration_key == "search_console":
+        # The runtime service account reads the property; nothing is stored behind secret_ref.
+        return SearchConsoleConnector(SearchConsoleClient(conn.external_account_id, gsc_token_source()))
     raise UnsupportedIntegration(conn.integration_key)
+
+
+def gsc_token_source() -> TokenSource:  # pragma: no cover - needs real Google credentials
+    return adc_token_source()
 
 
 def shopify_tokens(conn: IntegrationConnection, secrets: SecretStore) -> TokenProvider:

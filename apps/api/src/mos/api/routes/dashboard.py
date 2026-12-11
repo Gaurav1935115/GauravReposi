@@ -38,6 +38,7 @@ class KpiOut(BaseModel):
     source: str
     fetched_at: datetime | None
     data_status: str
+    higher_is_better: bool = True
 
 
 class DayOut(BaseModel):
@@ -124,6 +125,7 @@ async def summary(
                         source=k.source,
                         fetched_at=k.fetched_at,
                         data_status=k.status,
+                        higher_is_better=k.higher_is_better,
                     )
                     for k in kpis
                 ],

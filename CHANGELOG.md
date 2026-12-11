@@ -2,6 +2,12 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Search Console)
+- `search_console` connector (Search Analytics API) in the integration hub. It reads with the runtime service account, which the property owner adds as a Restricted user, so no secret is stored. The first sync loads 16 months; later syncs (twice a day) re-read the last 3 days. Streams: `site_daily` (date x country x device totals) and `page_query_daily` (top 5,000 page x query pairs per day by clicks), written to `raw_search_console`.
+- dbt `stg_search_console__site_daily` and `stg_search_console__page_query_daily` keep only the newest sync per brand and day; `brand_daily` gains `search_clicks`, `search_impressions`, `search_position` (impression-weighted) and `search_fetched_at`.
+- Executive Dashboard: Google Search clicks, impressions, click-through rate and average position per brand. A lower position counts as an improvement.
+- Integrations page: "Connect a Search Console property" form.
+- Terraform pre-creates the `raw_search_console` tables (the FX table moved into the same `raw_table` resource with a `moved` block, so it is not recreated).
 ### Added (Sprint 4, part 1: Executive Dashboard)
 - `GET /api/v1/dashboard/summary?period=last_7|last_30|mtd|prev_month[&brand_id=]`: per-brand KPIs from `mos_marts.brand_daily` (net revenue, orders, AOV, new-customer orders, Google Ads spend, ROAS, sessions, conversion rate) with previous-period change, days covered, source, last load time and `data_status` (live / cached / unavailable). Periods end yesterday. Ratios are computed from summed numerators and denominators. Brands are never added together (different currencies). Parameterised BigQuery query with a 5-minute in-process cache and a 1 GB billing cap. Without a warehouse every KPI is `unavailable`.
 - Executive Dashboard page shows those KPIs per brand with change, status badge, partial-coverage marker, a source/freshness tooltip and a daily table.

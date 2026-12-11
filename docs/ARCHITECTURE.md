@@ -108,6 +108,7 @@ Kill switch: a single Postgres flag checked by the executor before every externa
 | D9 | Celery runtime (2026-12-11) | **Cloud Run worker pool**, 1 instance, beat embedded | Compute Engine MIG; Cloud Run service with a dummy HTTP port |
 | D10 | Warehouse transforms (2026-12-11) | **dbt as a Cloud Run job, hourly Cloud Scheduler trigger**; each environment reads the Google exports in `visa-xo3lly` through a dataset-level `dataViewer` grant and writes its own `mos_stg` / `mos_marts` | dbt run from the Celery worker; Dataform; copying exports into each project |
 | D11 | Currency conversion (2026-12-11) | Convert order money to the brand base currency at the **ECB euro reference rate of the order date** (carried forward ≤7 days over weekends/holidays); an order without a rate is counted and flagged (`revenue_complete`), never summed in unconverted or converted with an assumed rate | Summing mixed currencies; static rates; a paid FX API |
+| D12 | Search Console history (2026-12-11) | **Search Analytics API connector** (runtime service account as a Restricted user; no secret) loads 16 months and keeps the last days fresh; the native **bulk export** is enabled too and used for complete query data once it has accrued | Bulk export only (no history before setup); Windsor.ai |
 | D8 | Dashboard data path | **API reads BigQuery marts with a Postgres/Redis result cache** (BI Engine optional) | Copy marts into Postgres; embed Looker Studio |
 
 ## 9. Known constraints that shape the design

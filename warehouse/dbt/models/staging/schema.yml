@@ -43,3 +43,25 @@ models:
         data_tests: [not_null]
       - name: per_eur
         data_tests: [not_null]
+
+  - name: stg_search_console__site_daily
+    description: Search Console clicks, impressions and position per brand x day x country x device (newest sync per day).
+    columns:
+      - name: brand
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
+      - name: clicks
+        data_tests: [not_null]
+      - name: impressions
+        data_tests: [not_null]
+
+  - name: stg_search_console__page_query_daily
+    description: Top Search Console page x query pairs per brand and day (newest sync per day).
+    columns:
+      - name: brand
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
+      - name: rank
+        data_tests: [not_null]
