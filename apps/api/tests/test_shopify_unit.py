@@ -274,3 +274,23 @@ def test_customer_id_only_requested_when_opted_in() -> None:
     assert "customer { id }" in queries.orders_page(customer_ids=True)
     assert "customer { id }" in queries.orders_bulk_inner("x", customer_ids=True)
     assert order_row({**ORDER, "customer": None}, pii_key=KEY)["customer_hash"] is None
+
+
+async def test_customer_ids_detected_from_granted_scopes() -> None:
+    for scopes, expected in ((["read_orders"], False), (["read_customers", "read_orders"], True)):
+        sent: list[str] = []
+
+        def handler(req: httpx.Request, scopes: list[str] = scopes, sent: list[str] = sent) -> httpx.Response:
+            body = json.loads(req.content)
+            if "currentAppInstallation" in body["query"]:
+                data = {"currentAppInstallation": {"accessScopes": [{"handle": h} for h in scopes]}}
+                return httpx.Response(200, json=gql(data))
+            sent.append(body["query"])
+            stream = "orders" if "orders(" in body["query"] else "products"
+            info = {"hasNextPage": False, "endCursor": None}
+            return httpx.Response(200, json=gql({stream: {"pageInfo": info, "nodes": []}}))
+
+        client = ShopifyClient("x.myshopify.com", "tok", transport=transport(handler))
+        conn = ShopifyConnector(client, pii_key=KEY, customer_ids=None)
+        [b async for b in conn.incremental_sync({})]
+        assert ("customer { id }" in sent[0]) is expected

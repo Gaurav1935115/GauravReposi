@@ -44,10 +44,11 @@ class ShopifyConnector(BaseConnector):
         pii_key: bytes,
         poll_seconds: float = 10.0,
         download_transport: httpx.AsyncBaseTransport | None = None,
-        customer_ids: bool = False,
+        customer_ids: bool | None = False,
     ) -> None:
         self.client = client
-        self.customer_ids = customer_ids  # requires the read_customers scope
+        # Requires the read_customers scope. None = detect from the scopes the app was granted.
+        self.customer_ids = customer_ids
         self.pii_key = pii_key
         self.poll_seconds = poll_seconds
         self.download_transport = download_transport
@@ -61,6 +62,11 @@ class ShopifyConnector(BaseConnector):
             return ConnectionStatus.DEGRADED
         return ConnectionStatus.CONNECTED
 
+    async def _customer_ids(self) -> bool:
+        if self.customer_ids is None:
+            self.customer_ids = "read_customers" in await self.scopes_granted()
+        return self.customer_ids
+
     async def scopes_granted(self) -> list[str]:
         data = await self.client.query("{ currentAppInstallation { accessScopes { handle } } }")
         return sorted(s["handle"] for s in data["currentAppInstallation"]["accessScopes"])
@@ -68,7 +74,7 @@ class ShopifyConnector(BaseConnector):
     # ---- backfill -----------------------------------------------------------------------
     async def backfill(self, start: datetime, end: datetime) -> AsyncIterator[Batch]:
         search = f"created_at:>='{_fmt(start)}' AND created_at:<'{_fmt(end)}'"
-        inner = queries.orders_bulk_inner(search, customer_ids=self.customer_ids)
+        inner = queries.orders_bulk_inner(search, customer_ids=await self._customer_ids())
         data = await self.client.query(queries.BULK_RUN, {"q": inner})
         result = data["bulkOperationRunQuery"]
         if result["userErrors"]:
@@ -109,7 +115,7 @@ class ShopifyConnector(BaseConnector):
         cursor = dict(cursor or {})
         async for batch in self._paged(
             "orders",
-            queries.orders_page(customer_ids=self.customer_ids),
+            queries.orders_page(customer_ids=await self._customer_ids()),
             cursor,
             "orders_updated_at",
             page=10,

@@ -2,8 +2,8 @@
 No customer names, emails, phones or street addresses are requested: country codes only.
 
 `customer { id }` needs the `read_customers` scope (Shopify refuses the whole query without it), so it is
-only requested when the connection opts in (config `customer_ids: true`). The id is HMAC-pseudonymised
-before it leaves the connector and powers repeat-customer and LTV metrics."""
+only requested when the app holds that scope (detected at sync time) or the connection config forces it.
+The id is HMAC-pseudonymised before it leaves the connector and powers repeat-customer and LTV metrics."""
 
 _ORDER_FIELDS = """
   id name createdAt processedAt updatedAt cancelledAt test sourceName
