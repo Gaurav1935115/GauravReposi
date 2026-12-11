@@ -42,6 +42,31 @@ export default function IntegrationsPage() {
     };
   }, [me, brand, reloadKey]);
 
+  // Syncs run in the background, so refresh the page data every 30 s while it's visible.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") setReloadKey((k) => k + 1);
+    }, 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Keep any open sync-history tables in step with the connection cards (they were fetched once and went stale).
+  const openRunIds = Object.keys(runs).sort().join(",");
+  useEffect(() => {
+    if (!openRunIds) return;
+    let cancelled = false;
+    Promise.all(
+      openRunIds.split(",").map((id) => api<Run[]>(`/api/v1/integrations/${id}/runs`).then((r) => [id, r] as const)),
+    ).then(
+      (pairs) => !cancelled && setRuns((prev) => ({ ...prev, ...Object.fromEntries(pairs.filter(([id]) => id in prev)) })),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch on reload only, not when the set changes
+  }, [reloadKey]);
+
   const brandName = (id: string) => me?.brands.find((b) => b.id === id)?.name ?? "";
   const canManage = (id: string) => me?.brands.find((b) => b.id === id)?.permissions.includes("integrations.manage");
 
