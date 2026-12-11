@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Sprint 4, part 1: Executive Dashboard)
+- `GET /api/v1/dashboard/summary?period=last_7|last_30|mtd|prev_month[&brand_id=]`: per-brand KPIs from `mos_marts.brand_daily` (net revenue, orders, AOV, new-customer orders, Google Ads spend, ROAS, sessions, conversion rate) with previous-period change, days covered, source, last load time and `data_status` (live / cached / unavailable). Periods end yesterday. Ratios are computed from summed numerators and denominators. Brands are never added together (different currencies). Parameterised BigQuery query with a 5-minute in-process cache and a 1 GB billing cap. Without a warehouse every KPI is `unavailable`.
+- Executive Dashboard page shows those KPIs per brand with change, status badge, partial-coverage marker, a source/freshness tooltip and a daily table.
 ### Fixed
 - Google Ads spend was attributed to Matrix because the account is named "Matrix". Gaurav confirmed 348-127-1595 is **ETravelSim's** account and Matrix's is "Matrix (new)" 976-155-2799. Brand now comes from a customer-id mapping (`google_ads_accounts`); accounts are picked up automatically once their BigQuery Data Transfer tables exist. Ad spend and conversion value are converted from the account currency (INR) to the brand base currency at the ECB rate.
 ### Added (Sprint 3, part 2: FX)
