@@ -57,5 +57,9 @@ jobs:
         run: gcloud run jobs execute mos-migrate --region "$REGION" --project "$PROJECT_ID" --wait
       - name: Smoke test
         run: |
-          curl -fsS "$API_URL/healthz"
-          curl -fsS -o /dev/null "$(terraform output -raw web_url)/login"
+          WEB_URL="$(terraform output -raw web_url)"
+          curl -fsS "$API_URL/ready"                      # API up and Postgres reachable
+          curl -fsS -o /dev/null "$WEB_URL/login"         # web app serves
+          # Web proxies /api to the API: an anonymous /me must come back 401 from FastAPI, not 404/5xx.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB_URL/api/v1/me")
+          test "$code" = 401 || { echo "web -> api proxy returned $code"; exit 1; }

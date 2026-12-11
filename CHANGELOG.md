@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed
+- API answers `/health` and `/ready` as well as `/healthz` / `/readyz`: Cloud Run's front end reserves `/healthz`, which failed the first staging smoke test (infrastructure and migrations had applied cleanly).
+
 ### Added
 - Staging infrastructure (`infra/terraform`, project `marketing-os-staging-517405`): Cloud Run API and web, Celery on a Cloud Run worker pool, Cloud SQL Postgres 16 with PITR, Memorystore Redis, Secret Manager app secrets, Artifact Registry with cleanup, runtime service accounts. `deploy-staging` workflow (keyless WIF auth, build + push, `terraform apply`, migration job, smoke test), off until `STAGING_DEPLOY_ENABLED=true`. CI now checks `terraform fmt` and `validate`.
 - Shopify Dev Dashboard app auth: a connection can carry the app's client ID; the platform exchanges client ID + secret (from Secret Manager) for a 24-hour Admin API token via the client-credentials grant, caches it, refreshes it 15 minutes before expiry and once on a 401. Webhooks for these connections are verified with the client secret. Legacy long-lived tokens still work.
