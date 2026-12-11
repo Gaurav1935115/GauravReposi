@@ -16,8 +16,11 @@ describe("dashboard formatting", () => {
     expect(formatValue("0.0527", "percent", "USD")).toBe("5.27%");
   });
   it("describes change", () => {
-    expect(formatChange("0.125")).toEqual({ text: "+12.5%", direction: "up" });
-    expect(formatChange("-0.2")).toEqual({ text: "-20.0%", direction: "down" });
+    expect(formatChange("0.125")).toEqual({ text: "+12.5%", direction: "up", good: true });
+    expect(formatChange("-0.2")).toEqual({ text: "-20.0%", direction: "down", good: false });
+    // Search position: a lower number is better.
+    expect(formatChange("-0.1", false).good).toBe(true);
+    expect(formatValue("7.456", "position", "USD")).toBe("7.5");
     expect(formatChange(null).direction).toBe("none");
   });
   it("falls back to a supported period", () => {

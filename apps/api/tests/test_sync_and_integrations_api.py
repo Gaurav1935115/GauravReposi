@@ -198,6 +198,30 @@ def test_integrations_api_permissions_and_actions(monkeypatch: pytest.MonkeyPatc
     bad = {**body3, "external_account_id": "other.myshopify.com", "client_id": "not a client id!"}
     assert o.post("/api/v1/integrations", json=bad, headers=csrf(o)).status_code == 422
 
+    # Search Console: no secret (runtime service account), property kept as typed, twice-daily minimum.
+    gsc = {
+        "brand_id": ids["etravelsim"],
+        "integration_key": "search_console",
+        "external_account_id": "sc-domain:etravelsim.com",
+    }
+    r = o.post("/api/v1/integrations", json=gsc, headers=csrf(o))
+    assert r.status_code == 201, r.text
+    assert r.json()["sync_frequency_minutes"] == 720
+    with psycopg.connect(DB) as c:
+        ref = c.execute(
+            "select secret_ref from integration_connections where id = %s", (r.json()["id"],)
+        ).fetchone()
+    assert ref is not None and ref[0] == "none:service-account"
+    url_prop = {**gsc, "external_account_id": "https://www.ETravelSim.com/"}
+    assert o.post("/api/v1/integrations", json=url_prop, headers=csrf(o)).json()["external_account_id"] == (
+        "https://www.ETravelSim.com/"
+    )
+    bad_prop = {**gsc, "external_account_id": "etravelsim.com"}
+    assert o.post("/api/v1/integrations", json=bad_prop, headers=csrf(o)).status_code == 422
+    no_secret = {**body, "external_account_id": "nosecret.myshopify.com"}
+    no_secret.pop("secret_ref")
+    assert o.post("/api/v1/integrations", json=no_secret, headers=csrf(o)).status_code == 422
+
     # A Matrix-only analyst can't see or touch the ETravelSim connection.
     uid = o.post("/api/v1/admin/users", json={"email": "analyst@matrix.in"}, headers=csrf(o)).json()["id"]
     o.put(

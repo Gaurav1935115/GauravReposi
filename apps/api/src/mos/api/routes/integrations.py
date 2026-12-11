@@ -1,5 +1,6 @@
 """Integration hub API: connection status, sync history, usage, data quality, manual refresh and backfill."""
 
+import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -24,7 +25,7 @@ CATALOG: list[dict[str, Any]] = [
     {"key": "shopify", "name": "Shopify Admin API", "phase": 1, "available": True},
     {"key": "google_ads", "name": "Google Ads API", "phase": 1, "available": False},
     {"key": "ga4", "name": "Google Analytics 4 (BigQuery export)", "phase": 1, "available": False},
-    {"key": "search_console", "name": "Google Search Console (bulk export)", "phase": 1, "available": False},
+    {"key": "search_console", "name": "Google Search Console", "phase": 1, "available": True},
     {"key": "dataforseo", "name": "DataForSEO", "phase": 1, "available": False},
     {"key": "merchant_center", "name": "Google Merchant API", "phase": 2, "available": False},
     {"key": "bing_webmaster", "name": "Bing Webmaster Tools", "phase": 2, "available": False},
@@ -33,6 +34,11 @@ CATALOG: list[dict[str, Any]] = [
     {"key": "internal_mysql", "name": "Internal MySQL (read replica)", "phase": 2, "available": False},
 ]
 AVAILABLE = {c["key"] for c in CATALOG if c["available"]}
+# Integrations that read with the runtime service account: no secret is stored for them.
+SERVICE_ACCOUNT_AUTH = {"search_console"}
+SERVICE_ACCOUNT_REF = "none:service-account"
+# Search Console data changes daily; syncing more often only re-reads the same days.
+MIN_FREQUENCY_MINUTES = {"search_console": 720}
 
 
 def enqueue(task_name: str, *args: Any) -> None:
@@ -49,7 +55,8 @@ class ConnectionIn(BaseModel):
     display_name: str = ""
     # The secret behind secret_ref is the app's client secret when client_id is given (Shopify Dev
     # Dashboard apps), otherwise a long-lived Admin API access token.
-    secret_ref: str
+    # Not used for integrations that authenticate with the runtime service account (Search Console).
+    secret_ref: str | None = None
     client_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,128}$")
     webhook_secret_ref: str | None = None
     sync_frequency_minutes: int = Field(default=15, ge=5, le=1440)
@@ -207,15 +214,28 @@ async def create_connection(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"{body.integration_key} is not available yet"
         )
+    service_account = body.integration_key in SERVICE_ACCOUNT_AUTH
+    if not service_account and not body.secret_ref:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "secret_ref is required")
+    account = body.external_account_id.strip()
+    if body.integration_key == "search_console":
+        if not re.fullmatch(r"sc-domain:[a-z0-9.-]+\.[a-z]{2,}|https?://[^\s]+/", account):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Search Console property must look like sc-domain:example.com or https://www.example.com/",
+            )
+    else:
+        account = account.lower()
+    frequency = max(body.sync_frequency_minutes, MIN_FREQUENCY_MINUTES.get(body.integration_key, 0))
     conn = IntegrationConnection(
         brand_id=body.brand_id,
         integration_key=body.integration_key,
-        external_account_id=body.external_account_id.strip().lower(),
+        external_account_id=account,
         display_name=body.display_name,
         status="disconnected",
         automation_level=1,
-        secret_ref=body.secret_ref,
-        sync_frequency_minutes=body.sync_frequency_minutes,
+        secret_ref=SERVICE_ACCOUNT_REF if service_account else str(body.secret_ref),
+        sync_frequency_minutes=frequency,
         cursor={},
         config=_connection_config(body),
     )

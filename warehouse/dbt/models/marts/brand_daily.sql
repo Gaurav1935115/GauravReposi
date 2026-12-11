@@ -1,5 +1,6 @@
 {#
-  One row per brand x business day joining Shopify orders, Google Ads spend and GA4 sessions.
+  One row per brand x business day joining Shopify orders, Google Ads spend, GA4 sessions and
+  Search Console clicks and impressions.
   Revenue is in the brand's base currency. Orders whose Shopify money is in another currency (some
   ETravelSim orders are EUR, GBP, ...) are converted at the ECB reference rate for the order date
   (fx_daily); an order with no usable rate is counted in orders_unconverted and left out of revenue,
@@ -86,10 +87,27 @@ ga4 as (
   group by brand, date
 ),
 
+search as (
+  -- Search Console days are Pacific time, not the brand's reporting timezone: close, not identical.
+  select
+    brand,
+    date,
+    sum(clicks) as search_clicks,
+    sum(impressions) as search_impressions,
+    -- Impression-weighted average position, as Search Console reports it for the property.
+    round(safe_divide(sum(position * impressions), sum(impressions)), 2) as search_position,
+    -- Numerator for re-weighting position over several days: sum(position x impressions).
+    sum(position * impressions) as search_position_weighted,
+    max(_fetched_at) as search_fetched_at
+  from {{ ref('stg_search_console__site_daily') }}
+  group by brand, date
+),
+
 keys as (
   select brand, date from shopify
   union distinct select brand, date from ads
   union distinct select brand, date from ga4
+  union distinct select brand, date from search
 )
 
 select
@@ -115,6 +133,10 @@ select
   g.sessions,
   g.ga4_transactions,
   g.ga4_revenue_usd,
+  sc.search_clicks,
+  sc.search_impressions,
+  sc.search_position,
+  sc.search_position_weighted,
   case
     when not a.ad_fx_missing and a.ad_cost > 0 and s.currency = a.ad_currency
       then round(s.net_revenue / a.ad_cost, 4)
@@ -122,8 +144,10 @@ select
   case when g.sessions > 0 then round(safe_divide(s.orders, g.sessions), 6) end as conversion_rate,
   s.shopify_fetched_at,
   a.ads_fetched_at,
-  g.ga4_fetched_at
+  g.ga4_fetched_at,
+  sc.search_fetched_at
 from keys as k
 left join shopify as s using (brand, date)
 left join ads as a using (brand, date)
 left join ga4 as g using (brand, date)
+left join search as sc using (brand, date)

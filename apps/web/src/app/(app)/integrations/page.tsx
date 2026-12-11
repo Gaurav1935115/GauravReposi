@@ -236,6 +236,38 @@ export default function IntegrationsPage() {
           {message && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}
+
+      {manageable.length > 0 && (
+        <form className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm" onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const form = e.currentTarget;
+          const target = String(f.get("brand_id"));
+          const hidden = brand && brand.id !== target ? ` Switch the brand at the top to ${brandName(target)} to see it.` : "";
+          void act(() => api("/api/v1/integrations", { method: "POST", body: JSON.stringify({
+            brand_id: f.get("brand_id"), integration_key: "search_console",
+            external_account_id: String(f.get("property") ?? "").trim(), display_name: f.get("name"),
+          }) }), `Search Console property added to ${brandName(target)}. Use Test connection next.${hidden}`).then((ok) => {
+            if (ok) form.reset();
+          });
+        }}>
+          <h2 className="font-medium">Connect a Search Console property</h2>
+          <p className="text-xs text-slate-500">
+            In Search Console, add the platform&apos;s runtime service account (mos-runtime@…iam.gserviceaccount.com) as a
+            Restricted user on the property. No secret is needed. The first sync loads the last 16 months; after that it
+            refreshes twice a day.
+          </p>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <select name="brand_id" required defaultValue={brand?.id ?? manageable[0]?.id} className="rounded border border-slate-300 px-2 py-1">
+              {manageable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <input name="property" required placeholder="sc-domain:example.com or https://www.example.com/" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
+          </div>
+          <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Add property</button>
+          {message && <p className="text-sm text-slate-700">{message}</p>}
+        </form>
+      )}
     </section>
   );
 }

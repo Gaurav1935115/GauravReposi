@@ -1,7 +1,7 @@
 export type Kpi = {
   key: string;
   label: string;
-  unit: "currency" | "count" | "ratio" | "percent";
+  unit: "currency" | "count" | "ratio" | "percent" | "position";
   value: string | null;
   previous: string | null;
   change: string | null;
@@ -11,6 +11,7 @@ export type Kpi = {
   source: string;
   fetched_at: string | null;
   data_status: "live" | "cached" | "unavailable";
+  higher_is_better?: boolean;
 };
 
 export type Day = {
@@ -68,12 +69,18 @@ export function formatValue(raw: string | number | null, unit: Kpi["unit"], curr
       return `${n.toFixed(2)}×`;
     case "percent":
       return `${(n * 100).toFixed(2)}%`;
+    case "position":
+      return n.toFixed(1);
   }
 }
 
-export function formatChange(change: string | null): { text: string; direction: "up" | "down" | "flat" | "none" } {
-  if (change === null) return { text: "no comparison", direction: "none" };
+export function formatChange(
+  change: string | null,
+  higherIsBetter = true,
+): { text: string; direction: "up" | "down" | "flat" | "none"; good: boolean | null } {
+  if (change === null) return { text: "no comparison", direction: "none", good: null };
   const n = Number(change) * 100;
-  if (Math.abs(n) < 0.05) return { text: "0.0%", direction: "flat" };
-  return { text: `${n > 0 ? "+" : ""}${n.toFixed(1)}%`, direction: n > 0 ? "up" : "down" };
+  if (Math.abs(n) < 0.05) return { text: "0.0%", direction: "flat", good: null };
+  const up = n > 0;
+  return { text: `${up ? "+" : ""}${n.toFixed(1)}%`, direction: up ? "up" : "down", good: up === higherIsBetter };
 }

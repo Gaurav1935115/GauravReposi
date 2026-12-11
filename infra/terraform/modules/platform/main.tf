@@ -137,12 +137,22 @@ resource "google_bigquery_dataset" "raw" {
   depends_on  = [google_project_service.enabled]
 }
 
-# Created up front (same schema the sink uses) so dbt's source exists before the first FX fetch; a missing
-# source table would fail every `dbt build`.
-resource "google_bigquery_table" "fx_ecb_rates" {
+# Created up front (same schema the sink uses) so dbt's sources exist before a connector's first sync; a
+# missing source table would fail every `dbt build`.
+locals {
+  raw_tables = toset(["fx.ecb_rates", "search_console.site_daily", "search_console.page_query_daily"])
+}
+
+moved {
+  from = google_bigquery_table.fx_ecb_rates
+  to   = google_bigquery_table.raw_table["fx.ecb_rates"]
+}
+
+resource "google_bigquery_table" "raw_table" {
+  for_each            = local.raw_tables
   project             = var.project_id
-  dataset_id          = google_bigquery_dataset.raw["fx"].dataset_id
-  table_id            = "ecb_rates"
+  dataset_id          = google_bigquery_dataset.raw[split(".", each.value)[0]].dataset_id
+  table_id            = split(".", each.value)[1]
   deletion_protection = var.deletion_protection
   labels              = merge(local.labels, { layer = "raw" })
 

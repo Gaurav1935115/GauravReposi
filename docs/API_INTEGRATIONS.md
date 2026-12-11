@@ -8,7 +8,7 @@ Researched 2026-12-10 from vendor documentation (links at bottom). Quotas and pr
 | Shopify Admin | **Not connected** | Connected (Shopify Plus, base USD, IST, ~959k orders, ~495 products, 11 locales, 17 markets) | Shopify connector |
 | Google Ads | "Matrix (new)" 976-155-2799 (no BigQuery transfer yet) | 348-127-1595 (named "Matrix" but ETravelSim's, confirmed by Gaurav 2026-12-11; BigQuery transfer in `google_ads_data`) | Windsor.ai; Gaurav |
 | GA4 | **Not connected** | Properties 285789014, 322453884 (+ Firebase app 456099408) | Windsor.ai |
-| Search Console | **Not connected** | sc-domain:etravelsim.com, shop.in., esim. subdomains | Windsor.ai |
+| Search Console | Property to confirm; API connector available 2026-12-11 | sc-domain:etravelsim.com, shop.in., esim. subdomains; API connector available 2026-12-11 | Windsor.ai; platform connector (`search_console`) |
 | Merchant Center | **Not connected** | 492245114 | Windsor.ai |
 | Bing Webmaster | **Not connected** | etravelsim.com | Windsor.ai |
 | Meta Ads | **Not connected** | **Not connected** | — |
@@ -57,7 +57,7 @@ Every connector implements: `auth()`, `test_connection()`, `scopes_granted()`, `
 | C4 | Shopify Dev Dashboard app installed on **ETravelSim** and **Matrix** stores; client secret in Secret Manager | Store owner | App created 2026-12-11; install + secret pending |
 | C5 | Google Ads API access (Cloud project with Basic access) + OAuth by a user with access to all brand accounts / MCC id; ETravelSim Ads account id | Gaurav | Needed |
 | C6 | GA4 property ids for Matrix; enable GA4→BigQuery export (daily + streaming) for both brands | Gaurav | Needed |
-| C7 | Search Console: verify matrix.in; enable bulk data export to BigQuery for both | Gaurav | Needed |
+| C7 | Search Console: verify matrix.in; add `mos-runtime@…` as a Restricted user on both properties; enable bulk data export to BigQuery for both (`searchconsole_<brand>` datasets in visa-xo3lly) | Gaurav | Needed |
 | C8 | DataForSEO API credentials for server use | Gaurav | Needed (connector exists) |
 | C9 | Google Workspace OIDC client for SSO | IT | Needed |
 | C10 | AI provider API keys (Anthropic, OpenAI, Google) with monthly caps | Gaurav | Needed |

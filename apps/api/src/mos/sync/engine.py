@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mos.connectors.base import BaseConnector, Batch
+from mos.connectors.search_console.client import SearchConsoleAuthError
 from mos.connectors.shopify.client import ShopifyAuthError
 from mos.errors import must
 from mos.models import ApiUsage, Brand, DataQualityCheck, IntegrationConnection, SyncError, SyncRun
@@ -106,7 +107,7 @@ async def run_sync(
         conn.status = "connected"
         conn.last_success_at = datetime.now(UTC)
         conn.last_error_message = None
-    except (ShopifyAuthError, SecretNotFound) as e:
+    except (ShopifyAuthError, SearchConsoleAuthError, SecretNotFound) as e:
         _fail(run, conn, e, connection_status="error")
     except Exception as e:  # noqa: BLE001 - every failure must be recorded, then surfaced
         _fail(run, conn, e, connection_status="degraded")

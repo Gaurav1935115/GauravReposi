@@ -20,13 +20,14 @@ DataStatus = Literal["live", "cached", "unavailable"]
 FRESH_FOR = timedelta(hours=36)
 
 Row = Mapping[str, Any]
+Unit = Literal["currency", "count", "ratio", "percent", "position"]
 
 
 @dataclass(frozen=True)
 class Kpi:
     key: str
     label: str
-    unit: Literal["currency", "count", "ratio", "percent"]
+    unit: Unit
     value: Decimal | None
     previous: Decimal | None
     days_covered: int
@@ -35,6 +36,8 @@ class Kpi:
     source: str
     fetched_at: datetime | None
     status: DataStatus
+    # Search position: a smaller number is better, so the UI colours a fall as good.
+    higher_is_better: bool = True
 
     @property
     def change(self) -> Decimal | None:
@@ -85,8 +88,8 @@ def _latest(rows: list[Row], col: str) -> datetime | None:
 Measure = Callable[[list[Row]], tuple[Decimal | None, int]]
 
 
-def _spec() -> list[tuple[str, str, Literal["currency", "count", "ratio", "percent"], Measure, str, str]]:
-    shop, ads, ga4 = "shopify_fetched_at", "ads_fetched_at", "ga4_fetched_at"
+def _spec() -> list[tuple[str, str, Unit, Measure, str, str]]:
+    shop, ads, ga4, gsc = "shopify_fetched_at", "ads_fetched_at", "ga4_fetched_at", "search_fetched_at"
     return [
         ("net_revenue", "Net revenue", "currency", lambda r: _sum(r, "net_revenue"), "Shopify", shop),
         ("orders", "Orders", "count", lambda r: _sum(r, "orders"), "Shopify", shop),
@@ -117,6 +120,38 @@ def _spec() -> list[tuple[str, str, Literal["currency", "count", "ratio", "perce
             "Shopify + GA4",
             ga4,
         ),
+        (
+            "search_clicks",
+            "Google Search clicks",
+            "count",
+            lambda r: _sum(r, "search_clicks"),
+            "Search Console",
+            gsc,
+        ),
+        (
+            "search_impressions",
+            "Google Search impressions",
+            "count",
+            lambda r: _sum(r, "search_impressions"),
+            "Search Console",
+            gsc,
+        ),
+        (
+            "search_ctr",
+            "Search click-through rate",
+            "percent",
+            lambda r: _ratio(r, "search_clicks", "search_impressions"),
+            "Search Console",
+            gsc,
+        ),
+        (
+            "search_position",
+            "Average search position",
+            "position",
+            lambda r: _ratio(r, "search_position_weighted", "search_impressions"),
+            "Search Console",
+            gsc,
+        ),
     ]
 
 
@@ -141,6 +176,7 @@ def summarise(rows: Sequence[Row], current: Range, previous: Range, now: datetim
                 source,
                 fetched,
                 _status(fetched, value, now),
+                higher_is_better=key != "search_position",
             )
         )
     return out

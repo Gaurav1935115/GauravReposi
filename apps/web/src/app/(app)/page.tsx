@@ -13,7 +13,7 @@ const STATUS: Record<Kpi["data_status"], string> = {
 };
 
 function KpiTile({ k, currency }: { k: Kpi; currency: string }) {
-  const ch = formatChange(k.change);
+  const ch = formatChange(k.change, k.higher_is_better ?? true);
   const partial = k.value !== null && k.days_covered < k.days_in_period;
   const tip = [
     `Source: ${k.source} (warehouse table brand_daily)`,
@@ -35,7 +35,7 @@ function KpiTile({ k, currency }: { k: Kpi; currency: string }) {
       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
         <span className={`rounded px-1.5 py-0.5 font-semibold uppercase ${STATUS[k.data_status]}`}>{k.data_status}</span>
         {k.value !== null && (
-          <span className={ch.direction === "up" ? "text-emerald-700" : ch.direction === "down" ? "text-red-700" : "text-slate-500"}>
+          <span className={ch.good === true ? "text-emerald-700" : ch.good === false ? "text-red-700" : "text-slate-500"}>
             {ch.text}
           </span>
         )}
