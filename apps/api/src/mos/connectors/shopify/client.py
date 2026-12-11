@@ -12,15 +12,12 @@ from typing import Any
 
 import httpx
 
+from mos.connectors.shopify.auth import StaticToken, TokenProvider
+from mos.connectors.shopify.errors import ShopifyAuthError, ShopifyError
+
+__all__ = ["API_VERSION", "ShopifyAuthError", "ShopifyClient", "ShopifyError", "Usage"]
+
 API_VERSION = "2026-10"
-
-
-class ShopifyError(Exception):
-    pass
-
-
-class ShopifyAuthError(ShopifyError):
-    pass
 
 
 @dataclass
@@ -33,7 +30,8 @@ class Usage:
 @dataclass
 class ShopifyClient:
     shop_domain: str  # e.g. etravelsim.myshopify.com
-    access_token: str = field(repr=False)
+    # A plain string is treated as a long-lived token; Dev Dashboard apps pass a ClientCredentialsToken.
+    access_token: str | TokenProvider = field(repr=False)
     api_version: str = API_VERSION
     transport: httpx.AsyncBaseTransport | None = None
     max_retries: int = 5
@@ -41,6 +39,17 @@ class ShopifyClient:
     _available: float | None = None
     _restore_rate: float = 50.0
     _last_cost: float = 0.0
+
+    def __post_init__(self) -> None:
+        if isinstance(self.access_token, str):
+            self.access_token = StaticToken(self.access_token)
+
+    @property
+    def _tokens(self) -> TokenProvider:
+        tokens = self.access_token
+        if isinstance(tokens, str):  # pragma: no cover - normalised in __post_init__
+            return StaticToken(tokens)
+        return tokens
 
     @property
     def endpoint(self) -> str:
@@ -51,14 +60,21 @@ class ShopifyClient:
             await asyncio.sleep((self._last_cost - self._available) / self._restore_rate)
 
     async def query(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
-        headers = {"X-Shopify-Access-Token": self.access_token, "Content-Type": "application/json"}
+        refreshed = False
         async with httpx.AsyncClient(transport=self.transport, timeout=60) as http:
             for attempt in range(self.max_retries + 1):
                 await self._wait_for_budget()
+                headers = {
+                    "X-Shopify-Access-Token": await self._tokens.get(),
+                    "Content-Type": "application/json",
+                }
                 resp = await http.post(
                     self.endpoint, json={"query": query, "variables": variables or {}}, headers=headers
                 )
                 self.usage.calls += 1
+                if resp.status_code == 401 and not refreshed and self._tokens.invalidate():
+                    refreshed = True  # token may have been revoked or expired early: fetch one more
+                    continue
                 if resp.status_code in (401, 403):
                     raise ShopifyAuthError(f"Shopify rejected credentials ({resp.status_code})")
                 if resp.status_code == 429 or resp.status_code >= 500:

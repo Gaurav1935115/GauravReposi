@@ -2,6 +2,7 @@
 
 from mos.config import get_settings
 from mos.connectors.base import BaseConnector
+from mos.connectors.shopify.auth import ClientCredentialsToken, StaticToken, TokenProvider
 from mos.connectors.shopify.client import ShopifyClient
 from mos.connectors.shopify.connector import ShopifyConnector
 from mos.models import IntegrationConnection
@@ -18,10 +19,23 @@ def build_connector(conn: IntegrationConnection, secrets: SecretStore | None = N
     settings = get_settings()
     if conn.integration_key == "shopify":
         client = ShopifyClient(
-            shop_domain=conn.external_account_id, access_token=secrets.get(conn.secret_ref)
+            shop_domain=conn.external_account_id, access_token=shopify_tokens(conn, secrets)
         )
         return ShopifyConnector(client, pii_key=settings.pii_hash_key.get_secret_value().encode())
     raise UnsupportedIntegration(conn.integration_key)
+
+
+def shopify_tokens(conn: IntegrationConnection, secrets: SecretStore) -> TokenProvider:
+    """Dev Dashboard apps store their client ID in config and the client secret behind secret_ref;
+    legacy custom apps store a long-lived Admin API token behind secret_ref."""
+    client_id = (conn.config or {}).get("client_id")
+    if client_id:
+        return ClientCredentialsToken(
+            shop_domain=conn.external_account_id,
+            client_id=str(client_id),
+            client_secret=secrets.get(conn.secret_ref),
+        )
+    return StaticToken(secrets.get(conn.secret_ref))
 
 
 _memory_sink = MemorySink()

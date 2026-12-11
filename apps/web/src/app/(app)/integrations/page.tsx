@@ -177,13 +177,16 @@ export default function IntegrationsPage() {
           void act(() => api("/api/v1/integrations", { method: "POST", body: JSON.stringify({
             brand_id: f.get("brand_id"), integration_key: "shopify", external_account_id: f.get("shop"),
             display_name: f.get("name"), secret_ref: f.get("secret_ref"),
+            client_id: String(f.get("client_id") ?? "").trim() || null,
             webhook_secret_ref: f.get("webhook_secret_ref") || null,
           }) }), "Connection added. Use Test connection next.").then(() => form.reset());
         }}>
           <h2 className="font-medium">Connect a Shopify store</h2>
           <p className="text-xs text-slate-500">
-            Store the custom app&apos;s Admin API token in Google Secret Manager and paste its reference here
-            (gsm:projects/…/secrets/…/versions/latest). The token itself is never typed into or stored by this app.
+            For a Dev Dashboard app, enter its client ID and store its client secret in Google Secret Manager;
+            the platform exchanges them for a 24-hour token and refreshes it. For a legacy custom app, leave the
+            client ID empty and store its Admin API token instead. Either way, paste only the Secret Manager
+            reference (gsm:projects/…/secrets/…/versions/latest): secrets are never typed into or stored by this app.
           </p>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <select name="brand_id" required className="rounded border border-slate-300 px-2 py-1">
@@ -191,6 +194,7 @@ export default function IntegrationsPage() {
             </select>
             <input name="shop" required placeholder="store.myshopify.com" className="rounded border border-slate-300 px-2 py-1" />
             <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="client_id" placeholder="App client ID (Dev Dashboard apps)" className="rounded border border-slate-300 px-2 py-1" />
             <input name="secret_ref" required placeholder="gsm:projects/…/secrets/…/versions/latest" className="rounded border border-slate-300 px-2 py-1" />
             <input name="webhook_secret_ref" placeholder="Webhook secret reference (optional)" className="rounded border border-slate-300 px-2 py-1" />
           </div>

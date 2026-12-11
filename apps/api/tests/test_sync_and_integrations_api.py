@@ -186,6 +186,18 @@ def test_integrations_api_permissions_and_actions(monkeypatch: pytest.MonkeyPatc
     ]
     assert o.get(f"/api/v1/integrations/{conn['id']}/runs").json() == []
 
+    # Dev Dashboard app: client ID is stored in config; secret_ref points at the client secret.
+    body3 = {**body, "external_account_id": "matrix-test.myshopify.com", "client_id": "6f54f08e1640a846"}
+    r = o.post("/api/v1/integrations", json=body3, headers=csrf(o))
+    assert r.status_code == 201, r.text
+    with psycopg.connect(DB) as c:
+        row = c.execute(
+            "select config from integration_connections where id = %s", (r.json()["id"],)
+        ).fetchone()
+    assert row is not None and row[0] == {"client_id": "6f54f08e1640a846", "auth": "client_credentials"}
+    bad = {**body3, "external_account_id": "other.myshopify.com", "client_id": "not a client id!"}
+    assert o.post("/api/v1/integrations", json=bad, headers=csrf(o)).status_code == 422
+
     # A Matrix-only analyst can't see or touch the ETravelSim connection.
     uid = o.post("/api/v1/admin/users", json={"email": "analyst@matrix.in"}, headers=csrf(o)).json()["id"]
     o.put(
@@ -201,6 +213,26 @@ def test_integrations_api_permissions_and_actions(monkeypatch: pytest.MonkeyPatc
 
 def sign(body: bytes, secret: str) -> str:
     return base64.b64encode(hmac.new(secret.encode(), body, hashlib.sha256).digest()).decode()
+
+
+def test_shopify_webhook_signed_with_client_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TEST_SHOPIFY_CLIENT_SECRET", "csecret")
+    monkeypatch.setattr(webhook_routes, "enqueue", lambda name, *a: None)
+    cid = make_connection(
+        ref="env:TEST_SHOPIFY_CLIENT_SECRET",
+        cfg=json.dumps({"client_id": "cid", "auth": "client_credentials"}),
+    )
+    body = b'{"id": 1002}'
+    headers = {
+        "X-Shopify-Hmac-Sha256": sign(body, "csecret"),
+        "X-Shopify-Topic": "orders/updated",
+        "X-Shopify-Shop-Domain": "etravelsim.myshopify.com",
+        "X-Shopify-Webhook-Id": "evt-cc-1",
+    }
+    c = TestClient(app)
+    assert c.post(f"/api/v1/webhooks/shopify/{cid}", content=body, headers=headers).json() == {
+        "status": "queued"
+    }
 
 
 def test_shopify_webhook(monkeypatch: pytest.MonkeyPatch) -> None:

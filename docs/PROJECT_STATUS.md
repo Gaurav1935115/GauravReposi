@@ -3,14 +3,14 @@
 _Last updated: 2026-12-11 08:30 IST_
 
 ## Current phase
-**Phase 1 — Sprint 2 (integration hub + Shopify)** in review. Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix merged to `main` on 2026-12-11.
+**Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` on 2026-12-11, with Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix. Shopify Dev Dashboard (client-credentials) auth in review.
 
 ## Done
 - Environment inspected (see API_INTEGRATIONS.md §1).
 - Documentation set drafted.
 
 ## Blockers / needed from Gaurav
-1. Shopify custom app (read-only Admin API: read_orders, read_all_orders, read_products) for ETravelSim and Matrix; token stored in Secret Manager. Until then the Shopify connector is tested only on synthetic fixtures.
+1. Shopify Dev Dashboard app (read-only: read_orders, read_all_orders, read_products; Level 1 protected customer data) installed on ETravelSim and Matrix; client secret stored in Secret Manager (app created 2026-12-11; install + secret pending), plus Matrix's myshopify domain. Until then the Shopify connector is tested only on synthetic fixtures.
 2. Credentials checklist C1–C10 (API_INTEGRATIONS.md §4).
 3. Confirm assumptions A1–A5 (PRODUCT_REQUIREMENTS.md §8).
 

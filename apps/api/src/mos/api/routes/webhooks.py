@@ -24,7 +24,12 @@ async def shopify_webhook(
     conn = await db.get(IntegrationConnection, cid)
     if conn is None or conn.integration_key != "shopify":
         raise unauthorised
-    ref = (conn.config or {}).get("webhook_secret_ref")
+    config = conn.config or {}
+    # App webhooks are signed with the app's client secret, which is what secret_ref holds for
+    # Dev Dashboard (client-credentials) connections.
+    ref = config.get("webhook_secret_ref") or (
+        conn.secret_ref if config.get("auth") == "client_credentials" else None
+    )
     try:
         secret = get_secret_store().get(ref) if ref else None
     except SecretNotFound:
