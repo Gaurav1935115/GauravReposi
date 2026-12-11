@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed
+- Google Ads spend was attributed to Matrix because the account is named "Matrix". Gaurav confirmed 348-127-1595 is **ETravelSim's** account and Matrix's is "Matrix (new)" 976-155-2799. Brand now comes from a customer-id mapping (`google_ads_accounts`); accounts are picked up automatically once their BigQuery Data Transfer tables exist. Ad spend and conversion value are converted from the account currency (INR) to the brand base currency at the ECB rate.
 ### Added (Sprint 3, part 2: FX)
 - ECB euro reference rates: worker task `fx_refresh` (hourly at :05; first run loads from 2020-01-01, later runs re-read 7 days) writes `raw_fx.ecb_rates`; dbt `stg_fx__ecb_rates` and `fx_daily` (every day and currency, carried forward over weekends/holidays for at most 7 days).
 - `brand_daily` converts orders whose Shopify money is not the brand's base currency (some ETravelSim orders are EUR, GBP, ZAR, ...) at the order date's ECB rate. Orders without a usable rate are counted in `orders_unconverted` and left out of revenue (`revenue_complete = false`).

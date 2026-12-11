@@ -10,6 +10,7 @@ _Last updated: 2026-12-11 11:45 IST_
 - Documentation set drafted.
 
 ## Blockers / needed from Gaurav
+- Matrix Google Ads (976-155-2799) has no BigQuery Data Transfer yet, so Matrix ad spend/ROAS are unavailable. Create a Google Ads transfer for it into `visa-xo3lly.google_ads_data` (same dataset as 348-127-1595).
 0. Sprint 3 warehouse: grant the staging runtime read access to the GA4 and Google Ads datasets in `visa-xo3lly` (three `GRANT` statements in infra/terraform/README.md §Warehouse transforms). Until then `mos-dbt` fails on those sources. Shopify Dev Dashboard app: **Enable bulk queries** (Settings → Access requests) for history import.
 1. Shopify: app installed on both stores and client secret stored in visa-xo3lly Secret Manager (2026-12-11). After the first staging deploy, grant `mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com` access to that secret (infra/terraform/README.md). Until then the connector is tested only on synthetic fixtures.
 2. Staging deploy: set GitHub repository variables `STAGING_DEPLOY_ENABLED=true` and `BOOTSTRAP_OWNER_EMAIL`, and create the Google Workspace OAuth web client (`OIDC_CLIENT_ID`) so people can sign in.

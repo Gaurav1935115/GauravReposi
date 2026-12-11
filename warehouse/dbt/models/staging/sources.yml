@@ -25,18 +25,6 @@ sources:
     tables:
       - name: ecb_rates
 
-  - name: google_ads
-    description: Google Ads Data Transfer for the Matrix account 348-127-1595 (partition date = segments_date).
-    database: "{{ var('source_project') }}"
-    schema: google_ads_data
-    tables:
-      - name: campaign_basic_stats
-        identifier: p_ads_CampaignBasicStats_3481271595
-      - name: campaign
-        identifier: p_ads_Campaign_3481271595
-      - name: customer
-        identifier: p_ads_Customer_3481271595
-
   - name: ga4_matrix
     description: Native GA4 BigQuery export, Matrix property (dataset analytics_337393386).
     database: "{{ var('source_project') }}"
