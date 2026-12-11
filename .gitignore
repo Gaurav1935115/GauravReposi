@@ -13,7 +13,6 @@ __pycache__/
 *.tsbuildinfo
 warehouse/dbt/target/
 warehouse/dbt/logs/
-warehouse/dbt/profiles.yml
 .terraform/
 *.tfstate*
 next-env.d.ts
