@@ -4,9 +4,12 @@ Raw tables are append-only; dbt staging models deduplicate on (id, updated_at).
 """
 
 import json
+import re
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any, Protocol
+
+_IDENT = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 
 
 class Sink(Protocol):
@@ -95,3 +98,18 @@ class BigQuerySink:  # pragma: no cover - exercised in staging against a real pr
         )
         job.result()
         return len(rows)
+
+    def latest_updated_at(self, source: str, stream: str) -> datetime | None:
+        """Newest `updated_at` in raw_<source>.<stream>; None if the table is absent or empty."""
+        from google.api_core.exceptions import NotFound
+
+        if not (_IDENT.match(source) and _IDENT.match(stream)):
+            raise ValueError("source and stream must be plain identifiers")
+        # Identifiers are validated above and come from code, never from user input.
+        sql = f"select max(updated_at) as m from `{self.project}.raw_{source}.{stream}`"  # noqa: S608
+        try:
+            rows = list(self.client.query(sql).result())
+        except NotFound:
+            return None
+        value = rows[0]["m"] if rows else None
+        return value if isinstance(value, datetime) else None

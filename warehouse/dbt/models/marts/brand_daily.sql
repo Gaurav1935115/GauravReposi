@@ -1,9 +1,9 @@
 {#
   One row per brand x business day joining Shopify orders, Google Ads spend and GA4 sessions.
-  Revenue is in the brand's base currency and includes only orders whose Shopify money is in that
-  currency; orders in other currencies are counted in orders_other_currency (revenue_complete = false)
-  until FX conversion lands, rather than being summed across currencies or converted with a guess.
-  ROAS is only computed when revenue and ad currencies match.
+  Revenue is in the brand's base currency. Orders whose Shopify money is in another currency (some
+  ETravelSim orders are EUR, GBP, ...) are converted at the ECB reference rate for the order date
+  (fx_daily); an order with no usable rate is counted in orders_unconverted and left out of revenue,
+  and revenue_complete is false for that day. ROAS is only computed when revenue and ad currencies match.
   Each block carries its own *_fetched_at so the UI can show source and freshness.
 #}
 with orders as (
@@ -16,6 +16,18 @@ with orders as (
   where not o.is_test and o.cancelled_at is null
 ),
 
+converted as (
+  select
+    o.*,
+    case
+      when o.currency = o.base_currency then 1
+      else safe_divide(fx_to.per_eur, fx_from.per_eur)
+    end as fx_factor
+  from orders as o
+  left join {{ ref('fx_daily') }} as fx_from on fx_from.date = o.order_date and fx_from.currency = o.currency
+  left join {{ ref('fx_daily') }} as fx_to on fx_to.date = o.order_date and fx_to.currency = o.base_currency
+),
+
 shopify as (
   select
     brand,
@@ -23,12 +35,13 @@ shopify as (
     any_value(base_currency) as currency,
     count(*) as orders,
     countif(currency != base_currency) as orders_other_currency,
-    sum(if(currency = base_currency, total_price, 0)) as gross_revenue,
-    sum(if(currency = base_currency, total_refunded, 0)) as refunds,
-    sum(if(currency = base_currency, total_price - total_refunded, 0)) as net_revenue,
+    countif(fx_factor is null) as orders_unconverted,
+    sum(round(total_price * fx_factor, 2)) as gross_revenue,
+    sum(round(total_refunded * fx_factor, 2)) as refunds,
+    sum(round((total_price - total_refunded) * fx_factor, 2)) as net_revenue,
     countif(customer_order_index = 1) as first_orders,
     max(_fetched_at) as shopify_fetched_at
-  from orders
+  from converted
   group by brand, order_date
 ),
 
@@ -73,7 +86,8 @@ select
   -- Null (not 0) where no Shopify rows exist for the day: e.g. before history import reaches it.
   s.orders,
   s.orders_other_currency,
-  s.orders_other_currency = 0 as revenue_complete,
+  s.orders_unconverted,
+  s.orders_unconverted = 0 as revenue_complete,
   s.gross_revenue,
   s.refunds,
   s.net_revenue,

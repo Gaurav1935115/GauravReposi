@@ -33,3 +33,13 @@ models:
         data_tests: [not_null]
       - name: date
         data_tests: [not_null]
+
+  - name: stg_fx__ecb_rates
+    description: One ECB reference rate per date and currency (units per 1 EUR).
+    columns:
+      - name: rate_date
+        data_tests: [not_null]
+      - name: currency
+        data_tests: [not_null]
+      - name: per_eur
+        data_tests: [not_null]

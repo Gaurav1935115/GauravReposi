@@ -82,6 +82,6 @@ variable "deletion_protection" {
 
 variable "raw_sources" {
   type        = list(string)
-  default     = ["shopify"]
+  default     = ["shopify", "fx"]
   description = "Connector sources that get a raw_<source> BigQuery dataset."
 }
