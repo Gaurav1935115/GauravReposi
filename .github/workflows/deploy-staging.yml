@@ -23,8 +23,10 @@ jobs:
     environment: staging
     defaults: { run: { working-directory: infra/terraform/envs/staging } }
     env:
-      TF_VAR_api_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/api:${{ github.sha }}
-      TF_VAR_web_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/web:${{ github.sha }}
+      # Tag per run, not per commit: a re-run of the same commit (e.g. after changing a repository variable that
+      # is baked into the web build) must still roll out a new revision.
+      TF_VAR_api_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/api:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      TF_VAR_web_image: asia-south1-docker.pkg.dev/marketing-os-staging-517405/mos/web:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       TF_VAR_oidc_client_id: ${{ vars.OIDC_CLIENT_ID }}
       TF_VAR_bootstrap_owner_email: ${{ vars.BOOTSTRAP_OWNER_EMAIL }}
     steps:

@@ -3,6 +3,7 @@ All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
 ### Fixed
+- Staging deploy tags images per workflow run. Re-running a deploy for the same commit reused the tag, so Terraform saw no change and the web app kept the build without the Google sign-in client ID.
 - API answers `/health` and `/ready` as well as `/healthz` / `/readyz`: Cloud Run's front end reserves `/healthz`, which failed the first staging smoke test (infrastructure and migrations had applied cleanly).
 
 ### Added
