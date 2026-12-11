@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: stg_shopify__orders
+    description: Latest version of each Shopify order. Money in the store currency.
+    columns:
+      - name: brand
+        data_tests: [not_null, { accepted_values: { arguments: { values: ['matrix', 'etravelsim'] } } }]
+      - name: order_id
+        data_tests: [not_null]
+      - name: order_date
+        description: processed_at as a date in the brand's reporting timezone.
+        data_tests: [not_null]
+      - name: currency
+        data_tests: [not_null]
+      - name: total_price
+        data_tests: [not_null]
+
+  - name: stg_google_ads__campaign_daily
+    description: Google Ads campaign x day x network x device (Matrix account, account currency).
+    columns:
+      - name: date
+        data_tests: [not_null]
+      - name: campaign_id
+        data_tests: [not_null]
+      - name: currency
+        data_tests: [not_null]
+
+  - name: stg_ga4__sessions_daily
+    description: GA4 sessions, users and purchases per brand x day x default channel group.
+    columns:
+      - name: brand
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]

@@ -106,6 +106,8 @@ Kill switch: a single Postgres flag checked by the executor before every externa
 | D6 | AI gateway | **In-house thin gateway** with provider adapters, Pydantic schemas, usage ledger; Anthropic Claude as default model family, OpenAI and Gemini adapters from Phase 1 | LiteLLM proxy as a separate service; single-provider |
 | D7 | Brand model | **One deployment, multi-tenant by `brand_id`** with row-level filters + per-brand BigQuery datasets | Separate deployment per brand |
 | D9 | Celery runtime (2026-12-11) | **Cloud Run worker pool**, 1 instance, beat embedded | Compute Engine MIG; Cloud Run service with a dummy HTTP port |
+| D10 | Warehouse transforms (2026-12-11) | **dbt as a Cloud Run job, hourly Cloud Scheduler trigger**; each environment reads the Google exports in `visa-xo3lly` through a dataset-level `dataViewer` grant and writes its own `mos_stg` / `mos_marts` | dbt run from the Celery worker; Dataform; copying exports into each project |
+| D11 | Currency before FX (2026-12-11) | Revenue in a brand's base currency counts only orders whose Shopify money is in that currency; other-currency orders are counted and flagged (`revenue_complete`), never summed in or converted with an assumed rate | Summing mixed currencies; converting with a static rate |
 | D8 | Dashboard data path | **API reads BigQuery marts with a Postgres/Redis result cache** (BI Engine optional) | Copy marts into Postgres; embed Looker Studio |
 
 ## 9. Known constraints that shape the design

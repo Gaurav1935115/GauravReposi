@@ -54,9 +54,19 @@ jobs:
       - run: terraform fmt -recursive -check infra/terraform
       - run: terraform init -backend=false -input=false && terraform validate
         working-directory: infra/terraform/envs/staging
+  dbt:
+    runs-on: ubuntu-latest
+    env: { DBT_SEND_ANONYMOUS_USAGE_STATS: "false", MOS_BQ_PROJECT: ci-parse-only }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "dbt-core>=1.12,<1.13" "dbt-bigquery>=1.12,<1.13"
+      # Parse checks Jinja, refs, sources and test configs without warehouse credentials.
+      - run: dbt parse --warn-error --project-dir warehouse/dbt --profiles-dir warehouse/dbt
   images:
     runs-on: ubuntu-latest
     needs: [api, web]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t mos-api apps/api && docker build -t mos-web apps/web
+      - run: docker build -t mos-api apps/api && docker build -t mos-web apps/web && docker build -t mos-dbt warehouse/dbt

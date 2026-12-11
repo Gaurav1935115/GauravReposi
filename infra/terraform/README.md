@@ -3,7 +3,7 @@
 ```
 modules/platform   Cloud Run (api, web), worker pool (Celery + beat), migration job, Cloud SQL Postgres 16,
                    Memorystore Redis, VPC for Direct VPC egress, Secret Manager app secrets, Artifact Registry,
-                   runtime service accounts
+                   runtime service accounts, mos-dbt job + hourly Cloud Scheduler trigger
 envs/staging       marketing-os-staging-517405, state in gs://marketing-os-staging-517405-tfstate
 ```
 
@@ -44,6 +44,25 @@ gcloud secrets add-iam-policy-binding shopify-app-client-secret --project=visa-x
 ```
 
 Connections then use `secret_ref = gsm:projects/visa-xo3lly/secrets/shopify-app-client-secret/versions/latest`.
+
+## Warehouse transforms (dbt)
+`warehouse/dbt` is built into the `dbt` image and runs as the `mos-dbt` Cloud Run job (`dbt build`: models, then
+tests), started hourly at :20 (Asia/Kolkata) by the `mos-dbt` Cloud Scheduler job. It writes `mos_stg` and
+`mos_marts` in this project.
+
+The GA4 exports and the Google Ads transfer live in `visa-xo3lly`, so the runtime account needs read access to
+those three datasets. Run once in the BigQuery console of `visa-xo3lly` as an owner:
+
+```sql
+GRANT `roles/bigquery.dataViewer` ON SCHEMA `visa-xo3lly.google_ads_data`
+  TO "serviceAccount:mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com";
+GRANT `roles/bigquery.dataViewer` ON SCHEMA `visa-xo3lly.analytics_337393386`
+  TO "serviceAccount:mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com";
+GRANT `roles/bigquery.dataViewer` ON SCHEMA `visa-xo3lly.analytics_322453884`
+  TO "serviceAccount:mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com";
+```
+
+Run it by hand: `gcloud run jobs execute mos-dbt --region asia-south1 --project marketing-os-staging-517405 --wait`.
 
 ## Rough monthly cost (staging, asia-south1, list prices, idle most of the day)
 Memorystore BASIC 1 GB is the largest item, then the always-on worker instance (1 vCPU, 1 GiB) and Cloud SQL

@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: brand_daily
+    description: >
+      One row per brand and business day: Shopify orders and revenue, Google Ads spend and results,
+      GA4 sessions. Revenue is in the brand base currency (currency) and covers only orders in that
+      currency; orders_other_currency counts the rest and revenue_complete flags days where none were
+      left out. Ad money is in ad_currency; GA4 revenue in USD. blended_roas = net_revenue / ad_cost,
+      only when both use one currency.
+    columns:
+      - name: brand_date_key
+        data_tests: [unique, not_null]
+      - name: brand
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
+      - name: currency
+        data_tests: [{ accepted_values: { arguments: { values: ['INR', 'USD'] } } }]

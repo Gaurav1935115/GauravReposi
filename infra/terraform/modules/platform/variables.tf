@@ -34,6 +34,17 @@ variable "web_image" {
   description = "Full image reference for apps/web."
 }
 
+variable "dbt_image" {
+  type        = string
+  description = "Full image reference for warehouse/dbt (the mos-dbt job)."
+}
+
+variable "dbt_schedule" {
+  type        = string
+  description = "Cron (Asia/Kolkata) for the mos-dbt job."
+  default     = "20 * * * *"
+}
+
 variable "oidc_client_id" {
   type        = string
   default     = ""

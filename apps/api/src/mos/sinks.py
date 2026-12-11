@@ -24,7 +24,10 @@ def _envelope(rows: list[dict[str, Any]], brand_slug: str, sync_run_id: str) -> 
             "_ingested_at": now,
             "id": r.get("id"),
             "updated_at": r.get("updated_at"),
-            "payload": json.dumps(r, default=str),
+            # A JSON object, not a string: load_table_from_json serialises the row, and a pre-encoded
+            # string would land in the JSON column as a JSON *string* (fixed 2026-12-11; dbt staging
+            # models still accept the older string-encoded rows).
+            "payload": json.loads(json.dumps(r, default=str)),
         }
         for r in rows
     ]
