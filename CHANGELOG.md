@@ -3,6 +3,7 @@ All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
 ### Fixed
+- Integrations: adding a Shopify store no longer clears the form on an error, shows the result next to the form, defaults to the brand picked in the header, and says which brand to switch to when the new connection is filtered out of view.
 - Integrations page: an open sync-history table was fetched once and never refreshed, so it kept showing old failed runs after a successful sync. Open tables now reload with the page data, which refreshes every 30 s while the tab is visible.
 - BigQuery `raw_shopify` dataset is created by Terraform (location US), and the BigQuery sink creates a missing `raw_<source>` dataset before loading. The first live sync fetched 500 valid orders and then failed with "dataset not found".
 - Shopify order queries no longer select `customer { id }` unless the app holds the `read_customers` scope (detected at sync time; config `customer_ids` overrides), because Shopify rejects the whole query without it. Without the scope `customer_hash` is empty and repeat-customer/LTV metrics are unavailable.
