@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed (history import)
+- Import history now starts at midnight in the brand's reporting timezone (IST), not midnight UTC. A 1 November start left out orders from 00:00–05:30 IST on 1 November (107 ETravelSim orders).
 ### Added (Search Console)
 - `search_console` connector (Search Analytics API) in the integration hub. It reads with the runtime service account, which the property owner adds as a Restricted user, so no secret is stored. The first sync loads 16 months; later syncs (twice a day) re-read the last 3 days. Streams: `site_daily` (date x country x device totals) and `page_query_daily` (top 5,000 page x query pairs per day by clicks), written to `raw_search_console`.
 - dbt `stg_search_console__site_daily` and `stg_search_console__page_query_daily` keep only the newest sync per brand and day; `brand_daily` gains `search_clicks`, `search_impressions`, `search_position` (impression-weighted) and `search_fetched_at`.
