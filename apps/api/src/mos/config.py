@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     session_ttl_hours: int = 12
     # First login by this address becomes owner on every brand (one-time bootstrap).
     bootstrap_owner_email: str = ""
+    # HMAC key for pseudonymising customer ids before they leave the connector (no raw PII in the warehouse).
+    pii_hash_key: SecretStr = SecretStr("dev-only-pii-key")
+    sink: Literal["memory", "bigquery"] = "memory"
 
     @property
     def dev_login_enabled(self) -> bool:

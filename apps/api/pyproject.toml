@@ -18,6 +18,8 @@ dependencies = [
   "structlog>=24.1",
   "pyjwt[crypto]>=2.9",
   "email-validator>=2.2",
+  "google-cloud-bigquery>=3.25",
+  "google-cloud-secret-manager>=2.20",
 ]
 
 [project.optional-dependencies]
@@ -41,6 +43,9 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
 ignore = ["S101"]
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "E501"]
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
@@ -50,7 +55,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["celery", "celery.*"]
+module = ["celery", "celery.*", "google.cloud", "google.cloud.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

@@ -1,16 +1,16 @@
 # Project Status
 
-_Last updated: 2026-12-10 21:30 IST_
+_Last updated: 2026-12-11 08:30 IST_
 
 ## Current phase
-**Phase 1 — Sprint 1 (identity, tenancy, web shell)** in review. Repo: GauravReposi. PR 1 (Next.js 16 security fix) green, awaiting merge; Sprint 1 PR stacked on it.
+**Phase 1 — Sprint 2 (integration hub + Shopify)** in review. Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix merged to `main` on 2026-12-11.
 
 ## Done
 - Environment inspected (see API_INTEGRATIONS.md §1).
 - Documentation set drafted.
 
 ## Blockers / needed from Gaurav
-1. Merge PR 1, then the Sprint 1 PR.
+1. Shopify custom app (read-only Admin API: read_orders, read_all_orders, read_products) for ETravelSim and Matrix; token stored in Secret Manager. Until then the Shopify connector is tested only on synthetic fixtures.
 2. Credentials checklist C1–C10 (API_INTEGRATIONS.md §4).
 3. Confirm assumptions A1–A5 (PRODUCT_REQUIREMENTS.md §8).
 
@@ -28,6 +28,7 @@ heartbeat task via Redis; web app type-checks, lints, tests (2) and builds.
 | Sign-in, sessions, RBAC, admin, kill switch | Built and tested (58 backend tests, incl. API tests on real Postgres). Google sign-in verified only against a stub issuer until the Workspace OAuth client exists |
 | Action gate | Logic + tests done; no executors exist yet |
 | AI gateway | Core + tests done; provider adapters not started |
-| Connectors | Contract only; no live connector yet |
+| Integration hub | Built: connections, sync runs, errors, API usage, data-quality checks, 15-min scheduler, manual refresh, history import, Integrations page |
+| Shopify connector | Built and tested on synthetic fixtures whose shape was validated against the live ETravelSim schema; **not yet run against a live store** (needs app token). Lands rows in BigQuery `raw_shopify` (sink unverified until GCP project exists) |
 | Web | Login, brand switcher, admin page, empty dashboard showing "unavailable". shadcn/ui not yet added (registry host blocked in build environment) |
 | Everything else | Not started |

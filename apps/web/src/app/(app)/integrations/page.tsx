@@ -1,0 +1,202 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api, ApiError } from "@/lib/api";
+import { relativeTime, STATUS_STYLE, type CatalogItem, type Connection, type Run } from "@/lib/integrations";
+import { useSession } from "@/lib/session";
+
+function Badge({ value }: { value: string }) {
+  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLE[value] ?? ""}`}>{value}</span>;
+}
+
+async function loadAll(brandId: string | undefined) {
+  const qs = brandId ? `?brand_id=${brandId}` : "";
+  const [connections, catalog] = await Promise.all([
+    api<Connection[]>(`/api/v1/integrations${qs}`),
+    api<CatalogItem[]>("/api/v1/integrations/catalog"),
+  ]);
+  return { connections, catalog };
+}
+
+export default function IntegrationsPage() {
+  const { me, brand } = useSession();
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [runs, setRuns] = useState<Record<string, Run[]>>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!me) return;
+    let cancelled = false;
+    loadAll(brand?.id).then(
+      (d) => {
+        if (cancelled) return;
+        setConnections(d.connections);
+        setCatalog(d.catalog);
+      },
+      (e: unknown) => !cancelled && setMessage(e instanceof ApiError ? e.message : "Could not load integrations"),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [me, brand, reloadKey]);
+
+  const brandName = (id: string) => me?.brands.find((b) => b.id === id)?.name ?? "";
+  const canManage = (id: string) => me?.brands.find((b) => b.id === id)?.permissions.includes("integrations.manage");
+
+  const manageable = (me?.brands ?? []).filter((b) => b.permissions.includes("integrations.manage"));
+
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    setMessage(null);
+    try {
+      await fn();
+      setMessage(ok);
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setMessage(e instanceof ApiError ? e.message : "Something went wrong");
+    }
+  };
+
+  const toggleRuns = async (id: string) => {
+    if (runs[id]) {
+      setRuns((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== id)));
+      return;
+    }
+    const r = await api<Run[]>(`/api/v1/integrations/${id}/runs`);
+    setRuns((prev) => ({ ...prev, [id]: r }));
+  };
+
+  if (!me) return null;
+  return (
+    <section className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Integrations</h1>
+        <p className="text-sm text-slate-500">
+          Live = synced within its schedule. Cached = last good data is older than that. Unavailable = never synced.
+        </p>
+      </div>
+      {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+
+      {connections.length === 0 && (
+        <p className="rounded border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
+          No data sources are connected yet.
+        </p>
+      )}
+
+      <div className="space-y-4">
+        {connections.map((c) => (
+          <div key={c.id} className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-medium">{c.display_name || c.integration_key}</h2>
+              <span className="text-sm text-slate-500">{c.external_account_id} · {brandName(c.brand_id)}</span>
+              <Badge value={c.status} />
+              <Badge value={c.data_status} />
+              <span className="ml-auto text-xs text-slate-500">Level {c.automation_level} · every {c.sync_frequency_minutes} min</span>
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm md:grid-cols-4">
+              <dt className="text-slate-500">Last success</dt><dd>{relativeTime(c.last_success_at)}</dd>
+              <dt className="text-slate-500">History imported to</dt>
+              <dd>{c.backfill_completed_at ? "complete" : c.backfill_until ? c.backfill_until.slice(0, 10) : "not started"}</dd>
+              <dt className="text-slate-500">API calls (30 days)</dt><dd>{(c.usage_30d.calls ?? 0).toLocaleString()}</dd>
+              <dt className="text-slate-500">Cost points (30 days)</dt><dd>{(c.usage_30d.points ?? 0).toLocaleString()}</dd>
+            </dl>
+            {c.last_error_message && (
+              <p className="mt-2 rounded bg-red-50 px-2 py-1 text-sm text-red-700">
+                {relativeTime(c.last_error_at)}: {c.last_error_message}
+              </p>
+            )}
+            {c.quality.length > 0 && (
+              <p className="mt-2 text-xs text-slate-600">
+                Data quality: {c.quality.map((q) => `${q.check} ${q.status} (${q.observed})`).join(" · ")}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              {canManage(c.brand_id) && (
+                <>
+                  <button type="button" className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100"
+                    onClick={() => void act(() => api(`/api/v1/integrations/${c.id}/test`, { method: "POST" }), "Connection tested")}>
+                    Test connection
+                  </button>
+                  <button type="button" className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100"
+                    onClick={() => void act(() => api(`/api/v1/integrations/${c.id}/refresh`, { method: "POST" }), "Refresh queued")}>
+                    Refresh now
+                  </button>
+                  <form className="flex gap-1" onSubmit={(e) => {
+                    e.preventDefault();
+                    const start = new FormData(e.currentTarget).get("start");
+                    void act(() => api(`/api/v1/integrations/${c.id}/backfill`, {
+                      method: "POST", body: JSON.stringify({ start_date: start }),
+                    }), "History import queued");
+                  }}>
+                    <input name="start" type="date" required className="rounded border border-slate-300 px-1" aria-label="Import history from" />
+                    <button type="submit" className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100">Import history</button>
+                  </form>
+                </>
+              )}
+              <button type="button" className="rounded px-2 py-1 text-slate-600 hover:bg-slate-100" onClick={() => void toggleRuns(c.id)}>
+                {runs[c.id] ? "Hide" : "Show"} sync history
+              </button>
+            </div>
+            {runs[c.id] && (
+              <table className="mt-3 w-full text-left text-xs">
+                <thead><tr className="text-slate-500"><th>Started</th><th>Kind</th><th>Status</th><th>Rows in</th><th>Valid</th><th>Rejected</th><th>Error</th></tr></thead>
+                <tbody>
+                  {runs[c.id].map((r) => (
+                    <tr key={r.id} className="border-t border-slate-100">
+                      <td>{relativeTime(r.started_at)}</td><td>{r.kind}</td><td><Badge value={r.status === "succeeded" ? "connected" : r.status === "failed" ? "error" : "degraded"} /> {r.status}</td>
+                      <td>{r.rows_in}</td><td>{r.rows_valid}</td><td>{r.rows_rejected}</td>
+                      <td className="max-w-md truncate" title={[r.error, ...r.sample_errors].filter(Boolean).join("\n")}>{r.error ?? r.sample_errors[0] ?? ""}</td>
+                    </tr>
+                  ))}
+                  {runs[c.id].length === 0 && <tr><td colSpan={7} className="py-2 text-slate-500">No syncs yet.</td></tr>}
+                </tbody>
+              </table>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <h2 className="mb-2 font-medium">Available and planned integrations</h2>
+        <ul className="grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
+          {catalog.map((i) => (
+            <li key={i.key} className="flex justify-between border-b border-slate-100 py-1">
+              <span>{i.name}</span>
+              <span className="text-xs text-slate-500">{i.available ? "available" : `planned · Phase ${i.phase}`}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {manageable.length > 0 && (
+        <form className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm" onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const form = e.currentTarget;
+          void act(() => api("/api/v1/integrations", { method: "POST", body: JSON.stringify({
+            brand_id: f.get("brand_id"), integration_key: "shopify", external_account_id: f.get("shop"),
+            display_name: f.get("name"), secret_ref: f.get("secret_ref"),
+            webhook_secret_ref: f.get("webhook_secret_ref") || null,
+          }) }), "Connection added. Use Test connection next.").then(() => form.reset());
+        }}>
+          <h2 className="font-medium">Connect a Shopify store</h2>
+          <p className="text-xs text-slate-500">
+            Store the custom app&apos;s Admin API token in Google Secret Manager and paste its reference here
+            (gsm:projects/…/secrets/…/versions/latest). The token itself is never typed into or stored by this app.
+          </p>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <select name="brand_id" required className="rounded border border-slate-300 px-2 py-1">
+              {manageable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <input name="shop" required placeholder="store.myshopify.com" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="secret_ref" required placeholder="gsm:projects/…/secrets/…/versions/latest" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="webhook_secret_ref" placeholder="Webhook secret reference (optional)" className="rounded border border-slate-300 px-2 py-1" />
+          </div>
+          <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Add connection</button>
+        </form>
+      )}
+    </section>
+  );
+}

@@ -21,11 +21,12 @@ Version 0.1 · 2026-12-10 · Proposed. Two stores: **Postgres** (operational, tr
 | Table | Key columns |
 |---|---|
 | `integrations` | id, key (`shopify`, `google_ads`, …), category, docs_url |
-| `integration_connections` | id, brand_id, integration_id, external_account_id, display_name, status (`connected`,`degraded`,`error`,`disconnected`), automation_level (1–4), secret_ref (Secret Manager path — never the secret), scopes_granted[], sync_frequency, last_success_at, last_error_at, config jsonb |
+| `integration_connections` | id, brand_id, integration_id, external_account_id, display_name, status (`connected`,`degraded`,`error`,`disconnected`), automation_level (1–4), secret_ref (Secret Manager path — never the secret), scopes_granted[], sync_frequency_minutes, cursor jsonb, sync_lock_until (lease), backfill_completed_at, last_success_at, last_error_at, last_error_message, config jsonb |
 | `sync_runs` | id, connection_id, kind (`backfill`,`incremental`,`manual`), window_start, window_end, status, rows_in, rows_valid, rows_rejected, started_at, finished_at, cursor jsonb |
 | `sync_errors` | id, sync_run_id, error_class, message_redacted, payload_ref, retry_count, resolved_at |
 | `api_usage` | id, connection_id, date, calls, units (points/ops/tokens), cost_amount, cost_currency |
-| `data_quality_checks` | id, connection_id, check_key, status, observed, expected, threshold, run_at |
+| `data_quality_checks` | id, connection_id, sync_run_id, check_key, status, observed, expected, run_at |
+| `webhook_events` | event_id (PK, idempotency), connection_id, topic, resource_id, received_at |
 
 ### Recommendations, actions, approvals (Action Centre)
 | Table | Key columns |
