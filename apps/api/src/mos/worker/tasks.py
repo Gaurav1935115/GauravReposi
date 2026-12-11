@@ -1,4 +1,7 @@
-from datetime import UTC, datetime
+import asyncio
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from mos.worker.celery_app import app
 
@@ -7,3 +10,74 @@ from mos.worker.celery_app import app
 def heartbeat() -> str:
     """Lets monitoring confirm beat + workers are alive."""
     return datetime.now(UTC).isoformat()
+
+
+@app.task(name="mos.worker.tasks.sync_connection", bind=True, max_retries=3, default_retry_delay=60)
+def sync_connection(self: Any, connection_id: str, kind: str = "incremental") -> dict[str, Any]:
+    from mos.sync.engine import SyncSkipped
+
+    try:
+        return asyncio.run(_sync(uuid.UUID(connection_id), kind))
+    except SyncSkipped:
+        return {"skipped": True}
+
+
+@app.task(name="mos.worker.tasks.backfill_connection")
+def backfill_connection(connection_id: str, start_iso: str) -> dict[str, Any]:
+    """Backfill month by month; progress is stored in cursor['backfill_until'] so it resumes after a crash."""
+    return asyncio.run(_backfill(uuid.UUID(connection_id), datetime.fromisoformat(start_iso)))
+
+
+@app.task(name="mos.worker.tasks.schedule_due_syncs")
+def schedule_due_syncs() -> int:
+    ids = asyncio.run(_due())
+    for cid in ids:
+        sync_connection.delay(str(cid), "incremental")
+    return len(ids)
+
+
+async def _sync(cid: uuid.UUID, kind: str, window: tuple[datetime, datetime] | None = None) -> dict[str, Any]:
+    from mos.db import SessionLocal
+    from mos.sync.engine import run_sync
+    from mos.sync.factory import build_connector, build_sink
+
+    async with SessionLocal() as db:
+        run = await run_sync(
+            db, cid, kind=kind, connector_factory=build_connector, sink=build_sink(), window=window
+        )
+        return {"run_id": str(run.id), "status": run.status, "rows_valid": run.rows_valid}
+
+
+async def _backfill(cid: uuid.UUID, start: datetime) -> dict[str, Any]:
+    from mos.db import SessionLocal
+    from mos.models import IntegrationConnection
+
+    end_all = datetime.now(UTC)
+    async with SessionLocal() as db:
+        conn = await db.get(IntegrationConnection, cid)
+        done = (conn.cursor or {}).get("backfill_until") if conn else None
+    cursor = max(start, datetime.fromisoformat(done)) if done else start
+    windows = 0
+    while cursor < end_all:
+        nxt = min(cursor + timedelta(days=31), end_all)
+        result = await _sync(cid, "backfill", (cursor, nxt))
+        if result["status"] == "failed":
+            return {"stopped_at": cursor.isoformat(), "windows": windows}
+        async with SessionLocal() as db:
+            conn = await db.get(IntegrationConnection, cid)
+            if conn is not None:
+                conn.cursor = {**(conn.cursor or {}), "backfill_until": nxt.isoformat()}
+                if nxt >= end_all:
+                    conn.backfill_completed_at = datetime.now(UTC)
+                await db.commit()
+        cursor = nxt
+        windows += 1
+    return {"completed": True, "windows": windows}
+
+
+async def _due() -> list[uuid.UUID]:
+    from mos.db import SessionLocal
+    from mos.sync.engine import due_connections
+
+    async with SessionLocal() as db:
+        return await due_connections(db)

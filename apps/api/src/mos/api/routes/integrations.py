@@ -1,0 +1,343 @@
+"""Integration hub API: connection status, sync history, usage, data quality, manual refresh and backfill."""
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from mos import audit
+from mos.auth.deps import require_brand_permission
+from mos.auth.rbac import Principal
+from mos.auth.sessions import current_principal
+from mos.db import get_session
+from mos.models import ApiUsage, DataQualityCheck, IntegrationConnection, SyncError, SyncRun
+from mos.sync.factory import UnsupportedIntegration, build_connector
+
+router = APIRouter(prefix="/api/v1/integrations", tags=["integrations"])
+
+# What the hub knows about. `available` = a working connector exists in this build.
+CATALOG: list[dict[str, Any]] = [
+    {"key": "shopify", "name": "Shopify Admin API", "phase": 1, "available": True},
+    {"key": "google_ads", "name": "Google Ads API", "phase": 1, "available": False},
+    {"key": "ga4", "name": "Google Analytics 4 (BigQuery export)", "phase": 1, "available": False},
+    {"key": "search_console", "name": "Google Search Console (bulk export)", "phase": 1, "available": False},
+    {"key": "dataforseo", "name": "DataForSEO", "phase": 1, "available": False},
+    {"key": "merchant_center", "name": "Google Merchant API", "phase": 2, "available": False},
+    {"key": "bing_webmaster", "name": "Bing Webmaster Tools", "phase": 2, "available": False},
+    {"key": "meta_ads", "name": "Meta Marketing API", "phase": 3, "available": False},
+    {"key": "microsoft_ads", "name": "Microsoft Advertising", "phase": 3, "available": False},
+    {"key": "internal_mysql", "name": "Internal MySQL (read replica)", "phase": 2, "available": False},
+]
+AVAILABLE = {c["key"] for c in CATALOG if c["available"]}
+
+
+def enqueue(task_name: str, *args: Any) -> None:
+    """Indirection so tests can capture enqueues without a broker."""
+    from mos.worker.celery_app import app
+
+    app.send_task(task_name, args=list(args))
+
+
+class ConnectionIn(BaseModel):
+    brand_id: uuid.UUID
+    integration_key: str
+    external_account_id: str = Field(min_length=3, max_length=255)
+    display_name: str = ""
+    secret_ref: str
+    webhook_secret_ref: str | None = None
+    sync_frequency_minutes: int = Field(default=15, ge=5, le=1440)
+
+    @field_validator("secret_ref", "webhook_secret_ref")
+    @classmethod
+    def _ref(cls, v: str | None) -> str | None:
+        if v is not None and not v.startswith(("gsm:", "env:")):
+            raise ValueError("secret_ref must be a gsm: or env: reference, never the secret itself")
+        return v
+
+
+class BackfillIn(BaseModel):
+    start_date: date
+
+
+class RunOut(BaseModel):
+    id: str
+    kind: str
+    status: str
+    rows_in: int
+    rows_valid: int
+    rows_rejected: int
+    started_at: datetime
+    finished_at: datetime | None
+    error: str | None
+    sample_errors: list[str] = []
+
+
+class ConnectionOut(BaseModel):
+    id: str
+    brand_id: str
+    integration_key: str
+    external_account_id: str
+    display_name: str
+    status: str
+    automation_level: int
+    scopes_granted: list[str]
+    sync_frequency_minutes: int
+    last_success_at: datetime | None
+    last_error_at: datetime | None
+    last_error_message: str | None
+    backfill_until: str | None
+    backfill_completed_at: datetime | None
+    data_status: Literal["live", "cached", "unavailable"]
+    usage_30d: dict[str, float]
+    quality: list[dict[str, str]]
+
+
+def _data_status(c: IntegrationConnection) -> Literal["live", "cached", "unavailable"]:
+    if not c.last_success_at:
+        return "unavailable"
+    fresh = datetime.now(UTC) - c.last_success_at <= timedelta(minutes=2 * c.sync_frequency_minutes + 5)
+    return "live" if fresh and c.status == "connected" else "cached"
+
+
+async def _out(db: AsyncSession, c: IntegrationConnection) -> ConnectionOut:
+    since = date.today() - timedelta(days=30)
+    usage_rows = await db.execute(
+        select(ApiUsage.unit, func.sum(ApiUsage.calls), func.sum(ApiUsage.units))
+        .where(ApiUsage.connection_id == c.id, ApiUsage.day >= since)
+        .group_by(ApiUsage.unit)
+    )
+    usage: dict[str, float] = {}
+    for unit, calls, units in usage_rows:
+        usage["calls"] = usage.get("calls", 0) + float(calls or 0)
+        usage[unit] = float(units or 0)
+    last_run = await db.scalar(
+        select(SyncRun.id).where(SyncRun.connection_id == c.id).order_by(SyncRun.started_at.desc()).limit(1)
+    )
+    quality = []
+    if last_run:
+        checks = await db.scalars(select(DataQualityCheck).where(DataQualityCheck.sync_run_id == last_run))
+        quality = [
+            {"check": q.check_key, "status": q.status, "observed": q.observed, "expected": q.expected}
+            for q in checks
+        ]
+    return ConnectionOut(
+        id=str(c.id),
+        brand_id=str(c.brand_id),
+        integration_key=c.integration_key,
+        external_account_id=c.external_account_id,
+        display_name=c.display_name,
+        status=c.status,
+        automation_level=c.automation_level,
+        scopes_granted=c.scopes_granted or [],
+        sync_frequency_minutes=c.sync_frequency_minutes,
+        last_success_at=c.last_success_at,
+        last_error_at=c.last_error_at,
+        last_error_message=c.last_error_message,
+        backfill_until=(c.cursor or {}).get("backfill_until"),
+        backfill_completed_at=c.backfill_completed_at,
+        data_status=_data_status(c),
+        usage_30d=usage,
+        quality=quality,
+    )
+
+
+async def _get_conn(
+    db: AsyncSession, principal: Principal, cid: uuid.UUID, perm: str
+) -> IntegrationConnection:
+    conn = await db.get(IntegrationConnection, cid)
+    if conn is None or conn.brand_id not in principal.brands():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Connection not found")
+    require_brand_permission(principal, perm, conn.brand_id)
+    return conn
+
+
+@router.get("/catalog")
+async def catalog(_: Principal = Depends(current_principal)) -> list[dict[str, Any]]:
+    return CATALOG
+
+
+@router.get("", response_model=list[ConnectionOut])
+async def list_connections(
+    brand_id: uuid.UUID | None = None,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> list[ConnectionOut]:
+    brands = {b for b in principal.brands() if principal.can("integrations.view", b)}
+    if brand_id is not None:
+        require_brand_permission(principal, "integrations.view", brand_id)
+        brands = {brand_id}
+    if not brands:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missing permission integrations.view")
+    conns = (
+        await db.scalars(
+            select(IntegrationConnection)
+            .where(IntegrationConnection.brand_id.in_(brands))
+            .order_by(IntegrationConnection.integration_key)
+        )
+    ).all()
+    return [await _out(db, c) for c in conns]
+
+
+@router.post("", response_model=ConnectionOut, status_code=status.HTTP_201_CREATED)
+async def create_connection(
+    body: ConnectionIn,
+    request: Request,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> ConnectionOut:
+    require_brand_permission(principal, "integrations.manage", body.brand_id)
+    if body.integration_key not in AVAILABLE:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{body.integration_key} is not available yet"
+        )
+    conn = IntegrationConnection(
+        brand_id=body.brand_id,
+        integration_key=body.integration_key,
+        external_account_id=body.external_account_id.strip().lower(),
+        display_name=body.display_name,
+        status="disconnected",
+        automation_level=1,
+        secret_ref=body.secret_ref,
+        sync_frequency_minutes=body.sync_frequency_minutes,
+        cursor={},
+        config={"webhook_secret_ref": body.webhook_secret_ref} if body.webhook_secret_ref else {},
+    )
+    db.add(conn)
+    await db.flush()
+    audit.record(
+        db,
+        actor_type="user",
+        actor_id=str(principal.user_id),
+        action="integration.create",
+        object_type="integration_connection",
+        object_id=str(conn.id),
+        brand_id=body.brand_id,
+        after={"integration": body.integration_key, "account": conn.external_account_id},
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    await db.commit()
+    return await _out(db, conn)
+
+
+@router.post("/{cid}/test", response_model=ConnectionOut)
+async def test_connection(
+    cid: uuid.UUID,
+    request: Request,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> ConnectionOut:
+    conn = await _get_conn(db, principal, cid, "integrations.manage")
+    try:
+        connector = build_connector(conn)
+        conn.status = (await connector.test_connection()).value
+        if conn.status == "connected":
+            conn.scopes_granted = await connector.scopes_granted()
+            conn.last_error_message = None
+        else:
+            conn.last_error_at = datetime.now(UTC)
+            conn.last_error_message = "Connection test failed: check the token and app scopes"
+    except (UnsupportedIntegration, Exception) as e:  # noqa: BLE001
+        conn.status = "error"
+        conn.last_error_at = datetime.now(UTC)
+        conn.last_error_message = f"Connection test failed: {type(e).__name__}"
+    audit.record(
+        db,
+        actor_type="user",
+        actor_id=str(principal.user_id),
+        action="integration.test",
+        object_type="integration_connection",
+        object_id=str(conn.id),
+        brand_id=conn.brand_id,
+        after={"status": conn.status},
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    await db.commit()
+    return await _out(db, conn)
+
+
+@router.post("/{cid}/refresh", status_code=status.HTTP_202_ACCEPTED)
+async def refresh(
+    cid: uuid.UUID,
+    request: Request,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, str]:
+    conn = await _get_conn(db, principal, cid, "integrations.manage")
+    enqueue("mos.worker.tasks.sync_connection", str(conn.id), "manual")
+    audit.record(
+        db,
+        actor_type="user",
+        actor_id=str(principal.user_id),
+        action="integration.refresh",
+        object_type="integration_connection",
+        object_id=str(conn.id),
+        brand_id=conn.brand_id,
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    await db.commit()
+    return {"status": "queued"}
+
+
+@router.post("/{cid}/backfill", status_code=status.HTTP_202_ACCEPTED)
+async def backfill(
+    cid: uuid.UUID,
+    body: BackfillIn,
+    request: Request,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, str]:
+    conn = await _get_conn(db, principal, cid, "integrations.manage")
+    start = datetime(body.start_date.year, body.start_date.month, body.start_date.day, tzinfo=UTC)
+    enqueue("mos.worker.tasks.backfill_connection", str(conn.id), start.isoformat())
+    audit.record(
+        db,
+        actor_type="user",
+        actor_id=str(principal.user_id),
+        action="integration.backfill",
+        object_type="integration_connection",
+        object_id=str(conn.id),
+        brand_id=conn.brand_id,
+        after={"start": start.isoformat()},
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    await db.commit()
+    return {"status": "queued"}
+
+
+@router.get("/{cid}/runs", response_model=list[RunOut])
+async def runs(
+    cid: uuid.UUID, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_session)
+) -> list[RunOut]:
+    conn = await _get_conn(db, principal, cid, "integrations.view")
+    rows = (
+        await db.scalars(
+            select(SyncRun)
+            .where(SyncRun.connection_id == conn.id)
+            .order_by(SyncRun.started_at.desc())
+            .limit(20)
+        )
+    ).all()
+    out = []
+    for r in rows:
+        errs = (
+            await db.scalars(select(SyncError.message).where(SyncError.sync_run_id == r.id).limit(5))
+        ).all()
+        out.append(
+            RunOut(
+                id=str(r.id),
+                kind=r.kind,
+                status=r.status,
+                rows_in=r.rows_in,
+                rows_valid=r.rows_valid,
+                rows_rejected=r.rows_rejected,
+                started_at=r.started_at,
+                finished_at=r.finished_at,
+                error=r.error,
+                sample_errors=list(errs),
+            )
+        )
+    return out

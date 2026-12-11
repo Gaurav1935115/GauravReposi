@@ -2,6 +2,14 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Sprint 2)
+- Integration hub: `integration_connections`, `sync_runs`, `sync_errors`, `api_usage`, `data_quality_checks`, `webhook_events` (migration 0003). Lease-based lock so only one sync per connection runs at a time; per-batch checkpoints.
+- Shopify connector (Admin GraphQL 2026-10): bulk-operation history import month by month (resumable), incremental sync of orders and products by `updated_at` with overlap, cost-aware throttling (reads `extensions.cost`), retries on THROTTLED/429/5xx. Rows are PII-free: country codes only, customer ids HMAC-pseudonymised, emails stripped from landing URLs.
+- Shopify webhooks with HMAC verification, shop-domain check and idempotency; a webhook triggers an incremental sync rather than trusting the payload.
+- Secret references (`gsm:` Secret Manager, `env:` dev only); raw tokens are refused by the API.
+- BigQuery raw sink (batch load jobs, partitioned by ingest time) and an in-memory sink for dev/tests.
+- Integrations API and page: status, live/cached/unavailable, last success/error, 30-day API usage, data-quality results, sync history, test connection, refresh now, import history, add Shopify connection.
+
 ### Decided
 - 2026-12-10 — Architecture decisions D1–D8 approved (GCP, native connectors + Google BigQuery exports, monorepo, Celery+Redis, Workspace SSO, in-house AI gateway, single multi-tenant deployment, BigQuery marts + cache).
 

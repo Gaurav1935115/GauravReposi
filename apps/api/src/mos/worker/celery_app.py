@@ -15,6 +15,7 @@ app.conf.update(
     enable_utc=True,
     beat_schedule={
         "heartbeat": {"task": "mos.worker.tasks.heartbeat", "schedule": 300.0},
+        "schedule-due-syncs": {"task": "mos.worker.tasks.schedule_due_syncs", "schedule": 300.0},
     },
 )
 app.autodiscover_tasks(["mos.worker"])
