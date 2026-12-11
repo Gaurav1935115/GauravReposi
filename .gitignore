@@ -16,3 +16,4 @@ warehouse/dbt/logs/
 warehouse/dbt/profiles.yml
 .terraform/
 *.tfstate*
+next-env.d.ts

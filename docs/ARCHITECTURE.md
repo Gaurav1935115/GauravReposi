@@ -44,7 +44,7 @@ Version 0.1 · 2026-12-10 · Status: **Approved** — D1–D8 approved by Gaurav
 ## 3. Components
 | Component | Tech | Responsibility |
 |---|---|---|
-| Web | Next.js 15 (App Router), React, TypeScript, Tailwind, shadcn/ui, TanStack Query, ECharts/Recharts | Dashboards, Action Centre, integrations UI, assistant. No secrets; talks only to API. |
+| Web | Next.js 16 (App Router), React, TypeScript, Tailwind, shadcn/ui, TanStack Query, ECharts/Recharts | Dashboards, Action Centre, integrations UI, assistant. No secrets; talks only to API. |
 | API | FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic | Auth, RBAC, brand scoping, metric API, actions, approvals, audit |
 | Workers | Celery 5 + Redis broker, Celery beat (single instance, DB-backed schedule) | Syncs, dbt runs, agent tasks, action execution, notifications |
 | Integration hub | `mos.connectors` | One connector per source: OAuth/credentials, quotas, backfill, incremental, validation, cost metering |

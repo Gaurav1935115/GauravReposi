@@ -22,7 +22,7 @@ A multi-brand marketing operating system for **Matrix (matrix.in)** and **ETrave
 
 ## Repository layout
 ```
-apps/web/                 Next.js 15 + React 19 + TypeScript + Tailwind 4 (shadcn/ui added in Sprint 1)
+apps/web/                 Next.js 16 + React 19 + TypeScript + Tailwind 4 (shadcn/ui added in Sprint 1)
 apps/api/src/mos/         FastAPI app, Celery worker, and shared backend package
   api/                    HTTP routes
   auth/rbac.py            Role/permission matrix, brand-scoped checks
