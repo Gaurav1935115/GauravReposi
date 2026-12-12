@@ -31,3 +31,10 @@ module "platform" {
 # reads it there; grant once in visa-xo3lly (see infra/terraform/README.md):
 #   gcloud secrets add-iam-policy-binding shopify-app-client-secret --project=visa-xo3lly \
 #     --member=serviceAccount:<runtime_service_account> --role=roles/secretmanager.secretAccessor
+
+# The Claude key secret was created by hand before Terraform's first apply of it (12 Dec 2026);
+# adopt it instead of failing with "already exists". Its versions (the key) stay outside Terraform.
+import {
+  to = module.platform.google_secret_manager_secret.anthropic_api_key
+  id = "projects/${var.project_id}/secrets/mos-anthropic-api-key"
+}

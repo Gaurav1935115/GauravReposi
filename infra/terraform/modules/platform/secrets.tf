@@ -99,6 +99,12 @@ resource "google_secret_manager_secret" "anthropic_api_key" {
   replication {
     auto {}
   }
+  # The staging secret was created by hand (see envs/staging import). Replication can't change in
+  # place, so a different setting there must never make Terraform replace the secret and its key.
+  lifecycle {
+    ignore_changes  = [replication]
+    prevent_destroy = true
+  }
   depends_on = [google_project_service.enabled]
 }
 

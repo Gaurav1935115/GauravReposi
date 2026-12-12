@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed
+- Staging deploy failed after PR 37 because `mos-anthropic-api-key` had already been created by hand; Terraform now adopts the existing secret (import block) and never replaces it (replication ignored, prevent_destroy).
 ### Added (Claude for the AI gateway)
 - Action Centre **Run now** button (people who can approve): runs the rules immediately instead of waiting for 07:45 IST, one run at a time, with a live status line and the list reloading when it finishes. Re-runs also add an AI explanation to open items that don't have one yet. `POST/GET /api/v1/actions/run`, audited.
 - Sidebar highlights the page you are on (blue bar and background, `aria-current="page"`).
