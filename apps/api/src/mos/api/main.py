@@ -9,6 +9,7 @@ from mos import __version__
 from mos.api.routes import (
     actions,
     admin,
+    ai_visibility,
     auth,
     content,
     dashboard,
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(reconciliation.router)
     app.include_router(knowledge.router)
     app.include_router(content.router)
+    app.include_router(ai_visibility.router)
     logging.getLogger(__name__).info("api started env=%s", settings.env)
     return app
 

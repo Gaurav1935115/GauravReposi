@@ -8,6 +8,7 @@ from datetime import date
 from typing import Any, Protocol
 
 from mos.config import get_settings
+from mos.metrics.ai_traffic import engine_sql
 
 _PROJECT = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 BREAKDOWN_DIMENSIONS = ("query", "page", "country", "device")
@@ -135,10 +136,17 @@ GA4_DIMENSIONS: dict[str, str] = {
     "devices": "device",
     "countries": "country",
 }
+AI_DIMENSIONS: dict[str, str] = {
+    "totals": "'all'",
+    "engines": "$ai",
+    "landing_pages": "landing_page",
+    "countries": "country",
+    "devices": "device",
+}
 _GA4_BREAKDOWN = """
                 select $dim as key, $sums, max(_fetched_at) as fetched_at
                 from $sessions
-                where brand = @brand and date between @prev_start and @end
+                where brand = @brand and date between @prev_start and @end$filter
                 group by key
                 having sessions > 0 or prev_sessions > 0
                 order by sessions desc, prev_sessions desc
@@ -164,10 +172,25 @@ GA4_SQL: dict[str, str] = {
                 from $sessions
                 where brand = @brand and date between @prev_start and @end""",
     **{
-        k: _GA4_BREAKDOWN.replace("$dim", dim).replace("$sums", _GA4_SUMS.strip())
+        k: _GA4_BREAKDOWN.replace("$dim", dim).replace("$sums", _GA4_SUMS.strip()).replace("$filter", "")
         for k, dim in GA4_DIMENSIONS.items()
     },
+    # AI referral traffic (metrics.ai_traffic): the same measures, only for sessions from an AI assistant.
+    "ai_daily": """
+                select date, count(*) as sessions, count(distinct user_pseudo_id) as users,
+                  countif(engaged) as engaged_sessions, sum(transactions) as transactions,
+                  sum(revenue) as revenue, max(_fetched_at) as fetched_at
+                from $sessions
+                where brand = @brand and date between @prev_start and @end and $ai is not null
+                group by date""",
+    **{
+        f"ai_{k}": _GA4_BREAKDOWN.replace("$dim", dim)
+        .replace("$sums", _GA4_SUMS.strip())
+        .replace("$filter", " and $ai is not null")
+        for k, dim in AI_DIMENSIONS.items()
+    },
 }
+GA4_SQL = {k: v.replace("$ai", engine_sql()) for k, v in GA4_SQL.items()}
 GA4_VIEWS = tuple(GA4_SQL)
 _RECON_CUR = "date >= @start"
 RECON_SQL: dict[str, str] = {
