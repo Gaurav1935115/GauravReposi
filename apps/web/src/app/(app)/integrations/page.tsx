@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import {
-  formatKeywords, parseKeywords, relativeTime, STATUS_STYLE, type CatalogItem, type Connection, type Run,
+  formatKeywords, parseKeywords, progressText, relativeTime, STATUS_STYLE, type CatalogItem, type Connection, type Run,
 } from "@/lib/integrations";
 import { useSession } from "@/lib/session";
+
+const BUSY = "A sync is running. Wait for it to finish.";
 
 function Badge({ value }: { value: string }) {
   return <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLE[value] ?? ""}`}>{value}</span>;
@@ -29,6 +31,8 @@ export default function IntegrationsPage() {
   // Which add-form last submitted, so its result shows under that form only (null = page-level message).
   const [formFor, setFormFor] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // Connections whose sync was just queued: buttons stay disabled until the worker picks it up (or 2 minutes pass).
+  const [queuedAt, setQueuedAt] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (!me) return;
@@ -37,6 +41,14 @@ export default function IntegrationsPage() {
       (d) => {
         if (cancelled) return;
         setConnections(d.connections);
+        // Forget a queued marker once its run shows as running, or after 2 minutes.
+        setQueuedAt((prev) => {
+          const now = Date.now();
+          const next = Object.fromEntries(Object.entries(prev).filter(
+            ([id, at]) => now - at < 120_000 && !d.connections.find((c) => c.id === id)?.running,
+          ));
+          return Object.keys(next).length === Object.keys(prev).length ? prev : next;
+        });
         setCatalog(d.catalog);
       },
       (e: unknown) => !cancelled && setMessage(e instanceof ApiError ? e.message : "Could not load integrations"),
@@ -46,13 +58,15 @@ export default function IntegrationsPage() {
     };
   }, [me, brand, reloadKey]);
 
-  // Syncs run in the background, so refresh the page data every 30 s while it's visible.
+  // Syncs run in the background, so refresh the page data while it's visible: every 5 s while a sync is
+  // running or queued (to move the progress bar), otherwise every 30 s.
+  const active = connections.some((c) => c.running) || Object.keys(queuedAt).length > 0;
   useEffect(() => {
     const t = setInterval(() => {
       if (document.visibilityState === "visible") setReloadKey((k) => k + 1);
-    }, 30_000);
+    }, active ? 5_000 : 30_000);
     return () => clearInterval(t);
-  }, []);
+  }, [active]);
 
   // Keep any open sync-history tables in step with the connection cards (they were fetched once and went stale).
   const openRunIds = Object.keys(runs).sort().join(",");
@@ -89,6 +103,9 @@ export default function IntegrationsPage() {
       return false;
     }
   };
+
+  const busy = (c: Connection) => Boolean(c.running || queuedAt[c.id]);
+  const markQueued = (id: string) => setQueuedAt((prev) => ({ ...prev, [id]: Date.now() }));
 
   const toggleRuns = async (id: string) => {
     if (runs[id]) {
@@ -181,6 +198,24 @@ export default function IntegrationsPage() {
                 Data quality: {c.quality.map((q) => `${q.check} ${q.status} (${q.observed})`).join(" · ")}
               </p>
             )}
+            {(c.running || queuedAt[c.id]) && (() => {
+              const p = c.running ? progressText(c.running, c.integration_key) : { label: "Waiting to start", percent: null };
+              return (
+                <div className="mt-3 rounded bg-blue-50 px-3 py-2 text-sm text-blue-900" role="status" aria-live="polite">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span>{c.running ? `Sync running (${c.running.kind}): ${p.label}` : "Sync queued: waiting to start"}</span>
+                    {c.running && <span className="text-xs text-blue-700">started {relativeTime(c.running.started_at)}</span>}
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded bg-blue-100">
+                    {p.percent == null ? (
+                      <div className="h-full w-1/3 animate-pulse rounded bg-blue-400" />
+                    ) : (
+                      <div className="h-full rounded bg-blue-600 transition-all" style={{ width: `${p.percent}%` }} />
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               {canManage(c.brand_id) && (
                 <>
@@ -188,8 +223,9 @@ export default function IntegrationsPage() {
                     onClick={() => void act(() => api(`/api/v1/integrations/${c.id}/test`, { method: "POST" }), "Connection tested")}>
                     Test connection
                   </button>
-                  <button type="button" className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100"
-                    onClick={() => void act(() => api(`/api/v1/integrations/${c.id}/refresh`, { method: "POST" }), "Refresh queued")}>
+                  <button type="button" disabled={busy(c)} title={busy(c) ? BUSY : undefined}
+                    className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={() => void act(() => api(`/api/v1/integrations/${c.id}/refresh`, { method: "POST" }), "Refresh started. Progress shows on the card.").then((ok) => ok && markQueued(c.id))}>
                     Refresh now
                   </button>
                   <form className="flex gap-1" onSubmit={(e) => {
@@ -197,10 +233,11 @@ export default function IntegrationsPage() {
                     const start = new FormData(e.currentTarget).get("start");
                     void act(() => api(`/api/v1/integrations/${c.id}/backfill`, {
                       method: "POST", body: JSON.stringify({ start_date: start }),
-                    }), "History import queued");
+                    }), "History import started. Progress shows on the card.").then((ok) => ok && markQueued(c.id));
                   }}>
                     <input name="start" type="date" required className="rounded border border-slate-300 px-1" aria-label="Import history from" />
-                    <button type="submit" className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100">Import history</button>
+                    <button type="submit" disabled={busy(c)} title={busy(c) ? BUSY : undefined}
+                      className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Import history</button>
                   </form>
                 </>
               )}
@@ -214,7 +251,11 @@ export default function IntegrationsPage() {
                 <tbody>
                   {runs[c.id].map((r) => (
                     <tr key={r.id} className="border-t border-slate-100">
-                      <td>{relativeTime(r.started_at)}</td><td>{r.kind}</td><td><Badge value={r.status === "succeeded" ? "connected" : r.status === "failed" ? "error" : "degraded"} /> {r.status}</td>
+                      <td>{relativeTime(r.started_at)}</td><td>{r.kind}</td><td>{r.status === "running" ? (
+                        <><Badge value="running" />{r.progress_total ? ` ${r.progress_done ?? 0} of ${r.progress_total}` : ""}</>
+                      ) : (
+                        <><Badge value={r.status === "succeeded" ? "connected" : r.status === "failed" ? "error" : "degraded"} /> {r.status}</>
+                      )}</td>
                       <td>{r.rows_in}</td><td>{r.rows_valid}</td><td>{r.rows_rejected}</td>
                       <td className="max-w-md truncate" title={[r.error, ...r.sample_errors].filter(Boolean).join("\n")}>{r.error ?? r.sample_errors[0] ?? ""}</td>
                     </tr>

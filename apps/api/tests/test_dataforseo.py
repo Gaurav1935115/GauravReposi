@@ -88,6 +88,18 @@ async def test_sync_records_rank_competitors_and_cost() -> None:
     assert len(api.bodies) == 3
 
 
+async def test_progress_is_reported_per_keyword() -> None:
+    seen: list[tuple[int, int]] = []
+
+    async def hook(done: int, total: int) -> None:
+        seen.append((done, total))
+
+    c = connector(Api())
+    c.progress_hook = hook
+    [_ async for _ in c.incremental_sync(None)]
+    assert seen == [(0, 3), (1, 3), (2, 3), (3, 3)]
+
+
 async def test_not_found_is_null_rank() -> None:
     def api(req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=serp("x", ["airalo.com"]))

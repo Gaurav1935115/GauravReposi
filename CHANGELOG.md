@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (sync progress)
+- Integrations page: a running sync shows a progress bar on its card ("12 of 56 keywords checked" for rank tracking; a moving bar for connectors that don't report counts) and the page refreshes every 5 s while it runs. Refresh now and Import history are disabled while a sync is queued or running, and the API refuses a second one with 409.
+- `sync_runs.progress_done` / `progress_total` (migration 0005); connectors report progress through `BaseConnector.report_progress`. Sync history shows a running run as RUNNING (it showed DEGRADED).
 ### Fixed (rotated secrets)
 - Secret Manager values are cached for 5 minutes instead of for the life of the process, so a rotated secret (for example a corrected DataForSEO password) is picked up without a redeploy.
 ### Fixed (DataForSEO sign-in)

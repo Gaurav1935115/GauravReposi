@@ -70,6 +70,12 @@ async def run_sync(
     connector: BaseConnector | None = None
     try:
         connector = connector_factory(conn)
+
+        async def progress(done: int, total: int) -> None:
+            run.progress_done, run.progress_total = done, total
+            await db.commit()
+
+        connector.progress_hook = progress
         if hasattr(connector, "month_spent_usd"):
             # Budget-capped connectors start from what this connection already spent this month.
             connector.month_spent_usd = await month_spend(db, conn.id, now.date())

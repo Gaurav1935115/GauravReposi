@@ -1,7 +1,7 @@
 """Contract every integration implements (docs/API_INTEGRATIONS.md §3)."""
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -54,6 +54,12 @@ class QuotaState:
 class BaseConnector(ABC):
     key: str
     is_mock: bool = False
+    # Set by the sync engine; long-running connectors call `report_progress` so the UI can show it.
+    progress_hook: Callable[[int, int], Awaitable[None]] | None = None
+
+    async def report_progress(self, done: int, total: int) -> None:
+        if self.progress_hook is not None:
+            await self.progress_hook(done, total)
 
     @abstractmethod
     async def test_connection(self) -> ConnectionStatus: ...

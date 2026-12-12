@@ -177,6 +177,8 @@ class DataForSEOConnector(BaseConnector):
     async def _day(self, day: date, cursor: dict[str, Any]) -> AsyncIterator[Batch]:
         rows: list[dict[str, Any]] = []
         stopped = False
+        total = len(self.keywords)
+        await self.report_progress(0, total)
         for kw in self.keywords:
             if self.spent() + self.call_estimate() > self.budget:
                 stopped = True
@@ -189,6 +191,7 @@ class DataForSEOConnector(BaseConnector):
                 depth=self.depth,
             )
             rows.append(rank_row(self.target, kw, self.depth, day, result))
+            await self.report_progress(len(rows), total)
         new_cursor = {**cursor, "loaded_through": day.isoformat()}
         if stopped:
             new_cursor["budget_stopped"] = {
