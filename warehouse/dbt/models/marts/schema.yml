@@ -40,3 +40,18 @@ models:
         data_tests: [not_null]
       - name: date
         data_tests: [not_null]
+  - name: order_reconciliation_daily
+    description: >
+      Shopify orders matched to GA4 purchases by order id, per brand x day x Shopify sales channel x
+      GA4 channel x status (matched, shopify_only, ga4_only), with Shopify and GA4 revenue in the
+      brand currency. Partitioned by date.
+    columns:
+      - name: brand
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['matched', 'shopify_only', 'ga4_only']

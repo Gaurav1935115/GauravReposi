@@ -18,6 +18,7 @@ from mos.api.routes import (
     me,
     merchant_center,
     rankings,
+    reconciliation,
     search_console,
     system,
     webhooks,
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(merchant_center.router)
     app.include_router(google_ads.router)
     app.include_router(website.router)
+    app.include_router(reconciliation.router)
     logging.getLogger(__name__).info("api started env=%s", settings.env)
     return app
 

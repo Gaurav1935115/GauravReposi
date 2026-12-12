@@ -13,7 +13,7 @@ export const NAV: NavItem[] = [
   { href: "/competitors", label: "Competitor Intelligence", phase: 3 },
   { href: "/creative", label: "Creative Studio", phase: 4 },
   { href: "/customers", label: "Customer Marketing", phase: 4 },
-  { href: "/conversion", label: "Conversion Intelligence", phase: 4 },
+  { href: "/conversion", label: "Conversion Intelligence", phase: 1 }, // order reconciliation first
   { href: "/opportunities", label: "Opportunities", phase: 3 },
   { href: "/workflows", label: "Automation Workflows", phase: 5 },
   { href: "/reports", label: "Reports", phase: 1 },
