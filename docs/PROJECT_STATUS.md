@@ -1,9 +1,9 @@
 # Project Status
 
-_Last updated: 2026-12-11 14:30 IST_
+_Last updated: 2026-12-12 11:45 IST_
 
 ## Current phase
-**Phase 1 — Sprint 5 (Action Centre)** in review: five deterministic rules (ROAS drop, tracking discrepancy, low-CTR queries, wasted search terms, products with views but no sales), approve/reject/assign/comment workflow, and optional evidence-only AI explanations. Sprints 3–4 (warehouse, FX, Executive Dashboard, Search Console) are merged.
+**Phase 1 — Sprint 5 (Action Centre, rankings, Search Console)**. 12 Dec: keyword rankings page (/seo), DataForSEO redirect-link fix, sync progress bars, and Search Console via Connect with Google (D14) are merged; ETravelSim's Search Console is connected and loading 16 months. Connect with Google is now the default for Google sources (D15). Action Centre: five deterministic rules (ROAS drop, tracking discrepancy, low-CTR queries, wasted search terms, products with views but no sales), approve/reject/assign/comment workflow, and optional evidence-only AI explanations. Sprints 3–4 (warehouse, FX, Executive Dashboard, Search Console) are merged.
 
 Earlier: **Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` on 2026-12-11, with Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix. Shopify Dev Dashboard (client-credentials) auth merged. Staging infrastructure (Terraform + deploy workflow) in review; deploys stay off until `STAGING_DEPLOY_ENABLED` is set.
 
@@ -12,8 +12,8 @@ Earlier: **Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` o
 - Documentation set drafted.
 
 ## Blockers / needed from Gaurav
-- Search Console (2026-12-11): add `mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com` as a Restricted user on both properties, then add each property under Integrations; enable the bulk export into `visa-xo3lly.searchconsole_etravelsim` / `searchconsole_matrix`. Confirm Matrix's property (domain or URL prefix).
-- Merchant Center (2026-12-11): create the BigQuery Merchant Center transfer into `visa-xo3lly.merchant_center` (ETravelSim 492245114; Matrix ID to confirm). dbt models follow once the tables exist.
+- Search Console (2026-12-12): ETravelSim connected with Google sign-in; connect Matrix (`sc-domain:matrix.in`) the same way. Bulk export into `visa-xo3lly.searchconsole_*` was set up 11 Dec; no tables yet.
+- Merchant Center: transfer live for both accounts (ETravelSim 492245114, Matrix 744548012) since 12 Dec; dbt models and feed-health tiles are next.
 - Matrix Google Ads (976-155-2799): transfer created 2026-12-11 (first day loaded 2026-12-10).
 0. Sprint 3 warehouse: grant the staging runtime read access to the GA4 and Google Ads datasets in `visa-xo3lly` (three `GRANT` statements in infra/terraform/README.md §Warehouse transforms). Until then `mos-dbt` fails on those sources. Shopify Dev Dashboard app: **Enable bulk queries** (Settings → Access requests) for history import.
 1. Shopify: app installed on both stores and client secret stored in visa-xo3lly Secret Manager (2026-12-11). After the first staging deploy, grant `mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com` access to that secret (infra/terraform/README.md). Until then the connector is tested only on synthetic fixtures.

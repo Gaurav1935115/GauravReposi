@@ -48,6 +48,12 @@ describe("progressText", () => {
       percent: 21,
     });
   });
+  it("counts days for Search Console", () => {
+    expect(progressText({ ...base, progress_done: 96, progress_total: 486 }, "search_console")).toEqual({
+      label: "96 of 486 days loaded",
+      percent: 20,
+    });
+  });
   it("has no percentage when the connector doesn't report progress", () => {
     expect(progressText({ ...base, progress_done: null, progress_total: null }, "shopify")).toEqual({
       label: "Sync running",
