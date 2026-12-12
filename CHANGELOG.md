@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Search Console: Connect with Google)
+- Search Console can be connected with a brand manager's own Google sign-in (read-only `webmasters.readonly`), because Google refuses to add new service accounts as Search Console users ("email not found"). The refresh token is stored in Secret Manager (`mos-gsc-oauth-tokens`), never in the database; the property must be readable by that account before anything is saved; connecting again replaces the token. The connection card shows which Google account it uses. Decision D14.
+- `POST /api/v1/integrations/google/start` and `/finish`; web callback page `/integrations/google/callback`.
+- Terraform: enables the Search Console API in staging, creates `mos-google-oauth-client-secret` (value added by hand) and `mos-gsc-oauth-tokens`, passes their references to the API and worker.
 ### Fixed (rank tracking: Google redirect links)
 - Google now links search results through `google.com/goto` redirects, which DataForSEO's live mode leaves unresolved unless asked, so the first check (12 Dec) saw only "google.com" and recorded every keyword as not ranking. Checks now ask DataForSEO to resolve them (`resolve_goto_urls`, no extra charge, slower), run 8 at a time to stay fast, and a check that still has unresolved links where the domain wasn't found is rejected as "ranking unknown" instead of being stored as not ranking. The warehouse model drops the 12 Dec checks affected.
 ### Added (keyword rankings page)

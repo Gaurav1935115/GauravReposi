@@ -50,3 +50,42 @@ resource "google_secret_manager_secret_iam_member" "runtime" {
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.runtime.email}"
 }
+
+# "Connect with Google" for Search Console (a workaround for Google refusing new service accounts as
+# Search Console users). The OAuth client secret of the sign-in client is added by hand
+# (README: Search Console via Google sign-in); the app adds one version per connected Google account
+# to gsc_tokens, holding that account's read-only refresh token. Neither value is in Terraform state.
+resource "google_secret_manager_secret" "oauth_client" {
+  project   = var.project_id
+  secret_id = "mos-google-oauth-client-secret"
+  labels    = local.labels
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret" "gsc_tokens" {
+  project   = var.project_id
+  secret_id = "mos-gsc-oauth-tokens"
+  labels    = local.labels
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret_iam_member" "oauth_client_runtime" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.oauth_client.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.runtime.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "gsc_tokens_runtime" {
+  for_each  = toset(["roles/secretmanager.secretAccessor", "roles/secretmanager.secretVersionAdder"])
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.gsc_tokens.secret_id
+  role      = each.value
+  member    = "serviceAccount:${google_service_account.runtime.email}"
+}

@@ -49,10 +49,54 @@ def _gsm_access(name: str) -> str:
 
 
 def _gsm_fetch(name: str) -> str:  # pragma: no cover - needs GCP credentials
+    from google.api_core import exceptions
     from google.cloud import secretmanager  # imported lazily: only staging/prod need it
 
     client = secretmanager.SecretManagerServiceClient()
-    return str(client.access_secret_version(name=name).payload.data.decode())
+    try:
+        return str(client.access_secret_version(name=name).payload.data.decode())
+    except (exceptions.NotFound, exceptions.PermissionDenied, exceptions.FailedPrecondition) as e:
+        # No version yet, no access, or the version is disabled: say which secret, never its value.
+        secret = name.split("/versions/")[0]
+        raise SecretNotFound(f"secret {secret} has no readable version") from e
+
+
+class TokenVault(Protocol):
+    """Stores a credential the app obtained itself (e.g. an OAuth refresh token); returns its reference."""
+
+    def add(self, value: str) -> str: ...
+
+
+class GsmTokenVault:  # pragma: no cover - needs GCP credentials
+    def __init__(self, secret: str) -> None:
+        self.secret = secret  # projects/<p>/secrets/<id>
+
+    def add(self, value: str) -> str:
+        from google.cloud import secretmanager
+
+        client = secretmanager.SecretManagerServiceClient()
+        version = client.add_secret_version(
+            parent=self.secret, payload=secretmanager.SecretPayload(data=value.encode())
+        )
+        return f"gsm:{version.name}"
+
+
+class EnvTokenVault:
+    """Dev/test only: keeps values in this process's environment and returns env: references."""
+
+    def add(self, value: str) -> str:
+        name = f"MOS_TOKEN_{len([k for k in os.environ if k.startswith('MOS_TOKEN_')]) + 1}"
+        os.environ[name] = value
+        return f"env:{name}"
+
+
+def get_token_vault() -> TokenVault:
+    s = get_settings()
+    if s.gsc_token_secret:
+        return GsmTokenVault(s.gsc_token_secret)
+    if s.env in ("staging", "prod"):
+        raise SecretNotFound("MOS_GSC_TOKEN_SECRET is not configured")
+    return EnvTokenVault()
 
 
 def get_secret_store() -> SecretStore:

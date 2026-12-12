@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # HMAC key for pseudonymising customer ids before they leave the connector (no raw PII in the warehouse).
     pii_hash_key: SecretStr = SecretStr("dev-only-pii-key")
     sink: Literal["memory", "bigquery"] = "memory"
+    # "Connect with Google" for Search Console: the sign-in OAuth client's secret (a secret reference)
+    # and the Secret Manager secret (projects/<p>/secrets/<id>) that receives refresh tokens.
+    google_oauth_client_secret_ref: str = ""
+    gsc_token_secret: str = ""
 
     @property
     def dev_login_enabled(self) -> bool:

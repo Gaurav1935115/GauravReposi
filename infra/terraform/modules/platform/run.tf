@@ -10,6 +10,10 @@ locals {
     MOS_OIDC_CLIENT_ID       = var.oidc_client_id
     MOS_OIDC_ALLOWED_DOMAINS = jsonencode(var.allowed_domains)
     MOS_REDIS_URL            = "redis://${google_redis_instance.mos.host}:${google_redis_instance.mos.port}/0"
+
+    # References only (no values): the OAuth client secret is added by hand; refresh tokens by the app.
+    MOS_GOOGLE_OAUTH_CLIENT_SECRET_REF = "gsm:${google_secret_manager_secret.oauth_client.id}/versions/latest"
+    MOS_GSC_TOKEN_SECRET               = google_secret_manager_secret.gsc_tokens.id
   }
   secret_env = {
     MOS_DATABASE_URL   = "mos-database-url"

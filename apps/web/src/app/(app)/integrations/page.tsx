@@ -138,7 +138,9 @@ export default function IntegrationsPage() {
           <div key={c.id} className="rounded-lg border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-medium">{c.display_name || c.integration_key}</h2>
-              <span className="text-sm text-slate-500">{c.external_account_id} · {brandName(c.brand_id)}</span>
+              <span className="text-sm text-slate-500">
+                {c.external_account_id} · {brandName(c.brand_id)}{c.google_account ? ` · via ${c.google_account}` : ""}
+              </span>
               <Badge value={c.status} />
               <Badge value={c.data_status} />
               <span className="ml-auto text-xs text-slate-500">Level {c.automation_level} · every {c.sync_frequency_minutes} min</span>
@@ -329,6 +331,19 @@ export default function IntegrationsPage() {
           const f = new FormData(e.currentTarget);
           const form = e.currentTarget;
           const target = String(f.get("brand_id"));
+          const via = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+          if (via === "google") {
+            // Google sends the person back to /integrations/google/callback, which finishes the connection.
+            void act(async () => {
+              const r = await api<{ url: string }>("/api/v1/integrations/google/start", { method: "POST", body: JSON.stringify({
+                brand_id: target, property: String(f.get("property") ?? "").trim(),
+                display_name: String(f.get("name") ?? "") || "Search Console",
+                redirect_uri: `${window.location.origin}/integrations/google/callback`,
+              }) });
+              window.location.assign(r.url);
+            }, "Opening Google sign-in…", "search_console");
+            return;
+          }
           const hidden = brand && brand.id !== target ? ` Switch the brand at the top to ${brandName(target)} to see it.` : "";
           void act(() => api("/api/v1/integrations", { method: "POST", body: JSON.stringify({
             brand_id: f.get("brand_id"), integration_key: "search_console",
@@ -339,9 +354,11 @@ export default function IntegrationsPage() {
         }}>
           <h2 className="font-medium">Connect a Search Console property</h2>
           <p className="text-xs text-slate-500">
-            In Search Console, add the platform&apos;s runtime service account (mos-runtime@…iam.gserviceaccount.com) as a
-            Restricted user on the property. No secret is needed. The first sync loads the last 16 months; after that it
-            refreshes twice a day.
+            <strong>Connect with Google</strong>: sign in with a Google account that is an owner or user of the property
+            and allow read-only Search Console access. You can revoke it any time in your Google account settings.
+            Or, if Google accepts it, add the platform&apos;s service account (mos-runtime@…iam.gserviceaccount.com) as a
+            Restricted user on the property and use <em>Add with service account</em>. The first sync loads the last
+            16 months; after that it refreshes twice a day.
           </p>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
             <select name="brand_id" required defaultValue={brand?.id ?? manageable[0]?.id} className="rounded border border-slate-300 px-2 py-1">
@@ -350,7 +367,10 @@ export default function IntegrationsPage() {
             <input name="property" required placeholder="sc-domain:example.com or https://www.example.com/" className="rounded border border-slate-300 px-2 py-1" />
             <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
           </div>
-          <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Add property</button>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" value="google" className="rounded bg-slate-900 px-3 py-1 text-white">Connect with Google</button>
+            <button type="submit" value="service_account" className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100">Add with service account</button>
+          </div>
           {message && formFor === "search_console" && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}

@@ -9,6 +9,7 @@ locals {
     "compute.googleapis.com",
     "iam.googleapis.com",
     "cloudscheduler.googleapis.com",
+    "searchconsole.googleapis.com", # quota project for "Connect with Google" Search Console reads
   ]
   labels = { app = "marketing-os", env = var.env }
 }
