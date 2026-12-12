@@ -12,6 +12,48 @@ from mos.config import get_settings
 _PROJECT = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 BREAKDOWN_DIMENSIONS = ("query", "page", "country", "device")
 BREAKDOWN_LIMIT = 200
+MC_SQL: dict[str, str] = {
+    "status": """
+                select status, count(*) as products, countif(availability = 'in stock') as in_stock,
+                  max(snapshot_date) as snapshot_date, max(_fetched_at) as fetched_at,
+                  (select count(distinct offer_id) from $products where brand = @brand) as all_offers
+                from $products where brand = @brand group by status""",
+    "issues": """
+                select code, servability, any_value(short_description) as description,
+                  any_value(attribute_name) as attribute, any_value(documentation) as documentation,
+                  any_value(resolution) as resolution, count(distinct product_id) as products,
+                  count(distinct offer_id) as offers
+                from $issues where brand = @brand group by code, servability""",
+    "issue_products": """
+                select i.product_id, any_value(i.offer_id) as offer_id, any_value(i.title) as title,
+                  any_value(i.link) as link, any_value(p.status) as status,
+                  array_agg(distinct i.code order by i.code) as codes,
+                  logical_or(i.servability = 'disapproved') as disapproving
+                from $issues as i
+                left join $products as p using (brand, product_id)
+                where i.brand = @brand
+                group by i.product_id
+                order by disapproving desc, any_value(p.status), i.product_id
+                limit 2000""",
+    "daily": """
+                select date, sum(clicks) as clicks, sum(impressions) as impressions,
+                  max(_fetched_at) as fetched_at
+                from $performance
+                where brand = @brand and date between @prev_start and @end group by date""",
+    "offers": """
+                select offer_id, any_value(title) as title,
+                  sum(if(date >= @start, clicks, 0)) as clicks,
+                  sum(if(date >= @start, impressions, 0)) as impressions,
+                  sum(if(date < @start, clicks, 0)) as prev_clicks,
+                  sum(if(date < @start, impressions, 0)) as prev_impressions
+                from $performance
+                where brand = @brand and date between @prev_start and @end
+                group by offer_id
+                having impressions > 0 or prev_impressions > 0
+                order by clicks desc, impressions desc
+                limit 500""",
+}
+MERCHANT_VIEWS = tuple(MC_SQL)
 CACHE_SECONDS = 300  # marts rebuild hourly; 5 minutes keeps dashboards cheap without going stale
 
 
@@ -44,6 +86,14 @@ class MartReader(Protocol):
         the top rows by impressions at positions 4-20."""
         ...
 
+    def merchant_center(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        """Merchant Center rows for one view (see MERCHANT_VIEWS): status counts, issue groups, products
+        with issues, daily Shopping clicks and impressions, or per-offer performance against the
+        previous period [prev_start, start)."""
+        ...
+
 
 class EmptyMartReader:
     """No warehouse configured (dev/test): every KPI is unavailable, never invented."""
@@ -68,6 +118,11 @@ class EmptyMartReader:
     ) -> list[dict[str, Any]]:
         return []
 
+    def merchant_center(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return []
+
 
 class StaticMartReader:
     """Tests: serves the rows it was given, filtered like the real query."""
@@ -80,6 +135,7 @@ class StaticMartReader:
         products: dict[str, list[dict[str, Any]]] | None = None,
         ranks: dict[str, list[dict[str, Any]]] | None = None,
         breakdowns: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+        merchant: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
     ) -> None:
         self.rows = rows
         self.queries = queries or {}
@@ -87,6 +143,7 @@ class StaticMartReader:
         self.products = products or {}
         self.ranks = ranks or {}
         self.breakdowns = breakdowns or {}
+        self.merchant = merchant or {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return [r for r in self.rows if r["brand"] in brands and start <= r["date"] <= end]
@@ -108,6 +165,11 @@ class StaticMartReader:
     ) -> list[dict[str, Any]]:
         return self.breakdowns.get((brand, dimension), [])
 
+    def merchant_center(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return self.merchant.get((brand, kind), [])
+
 
 class BigQueryMartReader:  # pragma: no cover - exercised in staging against a real project
     def __init__(self, project: str, location: str) -> None:
@@ -120,6 +182,11 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         self.table = f"`{project}.mos_marts.brand_daily`"
         self.queries_table = f"`{project}.mos_marts.search_page_query_daily`"
         self.sites_table = f"`{project}.mos_stg.stg_search_console__site_daily`"
+        self.mc_tables = {
+            "products": f"`{project}.mos_stg.stg_merchant_center__products`",
+            "issues": f"`{project}.mos_stg.stg_merchant_center__product_issues`",
+            "performance": f"`{project}.mos_stg.stg_merchant_center__product_performance_daily`",
+        }
         self.terms_table = f"`{project}.mos_stg.stg_google_ads__search_term_daily`"
         self.products_table = f"`{project}.mos_marts.product_daily`"
         self.ranks_table = f"`{project}.mos_stg.stg_dataforseo__serp_rank_daily`"
@@ -264,6 +331,36 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
                     bq.ScalarQueryParameter("prev_start", "DATE", prev_start),
                     bq.ScalarQueryParameter("rowwise", "BOOL", rowwise),
                     bq.ScalarQueryParameter("limit", "INT64", BREAKDOWN_LIMIT),
+                ],
+                maximum_bytes_billed=2_000_000_000,
+            ),
+        )
+        rows = [dict(r.items()) for r in job.result()]
+        self._sc_cache[key] = (time.monotonic(), rows)
+        return rows
+
+    def merchant_center(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        if kind not in MERCHANT_VIEWS:
+            raise ValueError(f"unknown view {kind!r}")
+        key = ("mc", brand, kind, start, end, prev_start)
+        hit = self._sc_cache.get(key)
+        if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+            return hit[1]
+        # Table names come from the fixed dict in __init__; every value is a query parameter.
+        sql = MC_SQL[kind]
+        for name, table in self.mc_tables.items():
+            sql = sql.replace(f"${name}", table)
+        bq = self._bq
+        job = self.client.query(
+            sql,
+            job_config=bq.QueryJobConfig(
+                query_parameters=[
+                    bq.ScalarQueryParameter("brand", "STRING", brand),
+                    bq.ScalarQueryParameter("start", "DATE", start),
+                    bq.ScalarQueryParameter("end", "DATE", end),
+                    bq.ScalarQueryParameter("prev_start", "DATE", prev_start),
                 ],
                 maximum_bytes_billed=2_000_000_000,
             ),

@@ -6,10 +6,11 @@ import { api, ApiError } from "@/lib/api";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import {
   filterAndSort, movementLabel, rankLabel, sparkPoints,
-  type BrandRanks, type Filter, type KeywordRank, type Rankings, type SortKey,
+  type BrandRanks, type Filter, type KeywordRank, type Rankings,
 } from "@/lib/rankings";
 import { useSession } from "@/lib/session";
 import { SearchConsoleTab } from "./SearchConsoleTab";
+import { useSortable, type Column } from "@/components/SortableTable";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const FILTERS: [Filter, string][] = [["all", "All"], ["top_10", "Top 10"], ["moved", "Moved"], ["not_ranking", "Not ranking"]];
@@ -26,6 +27,17 @@ function Spark({ k }: { k: KeywordRank }) {
   );
 }
 
+const RANK_COLUMNS: Column<KeywordRank>[] = [
+  { key: "keyword", label: "Keyword", value: (k) => k.keyword, className: "px-3 py-2" },
+  { key: "country", label: "Country", value: (k) => k.country },
+  { key: "rank", label: "Position", value: (k) => k.rank, first: "asc" },
+  { key: "change", label: "Change", value: (k) => k.change },
+  { key: "best", label: "Best", value: (k) => k.best_rank, first: "asc" },
+  { key: "history", label: "History" },
+  { key: "url", label: "Ranking page", value: (k) => k.url },
+  { key: "competitors", label: "Top competitors", className: "pr-3" },
+];
+
 function Tile({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
@@ -37,11 +49,11 @@ function Tile({ label, value }: { label: string; value: number }) {
 
 function BrandBlock({ b }: { b: BrandRanks }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [sort, setSort] = useState<SortKey>("rank");
   const [country, setCountry] = useState("all");
   const [query, setQuery] = useState("");
   const countries = useMemo(() => [...new Set(b.keywords.map((k) => k.country))].sort(), [b.keywords]);
-  const shown = filterAndSort(b.keywords, filter, sort, country, query);
+  const filtered = useMemo(() => filterAndSort(b.keywords, filter, "rank", country, query), [b.keywords, filter, country, query]);
+  const { sorted: shown, header } = useSortable(filtered, RANK_COLUMNS);
   const s = b.summary;
 
   return (
@@ -86,11 +98,6 @@ function BrandBlock({ b }: { b: BrandRanks }) {
               <option value="all">All countries</option>
               {countries.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="rounded border border-slate-300 px-1 py-1" aria-label="Sort">
-              <option value="rank">Sort: position</option>
-              <option value="change">Sort: biggest change</option>
-              <option value="keyword">Sort: keyword</option>
-            </select>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search keywords"
               className="rounded border border-slate-300 px-2 py-1" aria-label="Search keywords" />
             <span className="text-xs text-slate-500">{shown.length} of {b.keywords.length}</span>
@@ -99,10 +106,7 @@ function BrandBlock({ b }: { b: BrandRanks }) {
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Keyword</th><th>Country</th><th>Position</th><th>Change</th>
-                  <th>Best</th><th>History</th><th>Ranking page</th><th className="pr-3">Top competitors</th>
-                </tr>
+                <tr>{RANK_COLUMNS.map((c) => header(c))}</tr>
               </thead>
               <tbody>
                 {shown.map((k) => {

@@ -4,7 +4,7 @@ export type NavItem = { href: string; label: string; phase: 1 | 2 | 3 | 4 | 5 };
 export const NAV: NavItem[] = [
   { href: "/", label: "Executive Dashboard", phase: 1 },
   { href: "/actions", label: "Action Centre", phase: 1 },
-  { href: "/performance", label: "Performance Marketing", phase: 3 },
+  { href: "/performance", label: "Performance Marketing", phase: 1 }, // Merchant Center first; ads views in Phase 3
   { href: "/seo", label: "SEO Intelligence", phase: 1 }, // keyword rankings first; the rest in Phase 2
   { href: "/ai-visibility", label: "AI Visibility", phase: 3 },
   { href: "/content", label: "Content Studio", phase: 2 },
