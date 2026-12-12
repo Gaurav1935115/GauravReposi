@@ -96,11 +96,23 @@ async def _run_recommendations(trigger: str = "schedule") -> dict[str, Any]:
         async with SessionLocal() as db:
             result = await run(db, get_mart_reader(), gateway=gateway)
     except Exception as e:
-        await run_state.mark(store, "failed", {"error": type(e).__name__})
+        await run_state.mark(store, "failed", {"error": type(e).__name__, "detail": _safe_detail(e)})
         raise
     result["ai"] = "on" if gateway is not None else "off"
     await run_state.mark(store, "done", result)
     return result
+
+
+def _safe_detail(e: Exception) -> str | None:
+    """A short reason for Google API errors (e.g. a BigQuery query error), which name tables and
+    columns but carry no credentials. Other errors report their class name only."""
+    try:
+        from google.api_core.exceptions import GoogleAPICallError
+    except ImportError:  # pragma: no cover
+        return None
+    if isinstance(e, GoogleAPICallError):
+        return str(e.message)[:300]
+    return None
 
 
 async def _sync(cid: uuid.UUID, kind: str, window: tuple[datetime, datetime] | None = None) -> dict[str, Any]:

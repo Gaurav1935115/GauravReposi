@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed (Action Centre rules on BigQuery)
+- The Action Centre run failed on real BigQuery with "Aggregations of aggregations are not allowed": the low-CTR-queries and wasted-search-terms queries used column names that BigQuery resolved to their own SELECT aliases. Columns are now table-qualified (checked against staging); `top_page` ignores null pages.
+- A failed run now shows a short reason for Google API errors (e.g. the BigQuery message) under Run now.
 ### Changed (Action Centre run feedback)
 - The line under Run now says what happened: counts, "No rule found anything to flag" when nothing qualified, whether AI explanations were written, off (no key) or failed and why (error class only), and the error class when a run fails.
 - An AI provider error (bad key, network, refusal) no longer fails the whole rules run; items are saved without an explanation. The Claude key is trimmed of stray whitespace.

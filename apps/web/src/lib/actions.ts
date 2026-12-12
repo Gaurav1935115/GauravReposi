@@ -79,7 +79,7 @@ export type RunState = {
   finished_at: string | null;
   result: {
     created?: number; updated?: number; expired?: number; skipped?: string;
-    ai?: "on" | "off"; explained?: number; ai_errors?: number; ai_error?: string; error?: string;
+    ai?: "on" | "off"; explained?: number; ai_errors?: number; ai_error?: string; error?: string; detail?: string | null;
   } | null;
 };
 
@@ -96,7 +96,8 @@ export function runText(s: RunState | null, now: Date = new Date()): string {
   }
   const r = s.result ?? {};
   if (s.status === "failed") {
-    return `Last run failed at ${t(s.finished_at)}${r.error ? ` (${r.error})` : ""}. Try again or check the worker logs.`;
+    const why = r.error ? ` (${r.error}${r.detail ? `: ${r.detail}` : ""})` : "";
+    return `Last run failed at ${t(s.finished_at)}${why}. Try again or check the worker logs.`;
   }
   const how = s.trigger === "manual" ? "Run now" : "Morning run";
   const counts = `${r.created ?? 0} new, ${r.updated ?? 0} refreshed, ${r.expired ?? 0} expired`;

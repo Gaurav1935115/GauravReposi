@@ -447,34 +447,38 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         # Table names is built from a validated project id; every value is a query parameter.
         sql = f"""
             select
-              query,
-              sum(clicks) as clicks,
-              sum(impressions) as impressions,
-              safe_divide(sum(position * impressions), sum(impressions)) as position,
-              array_agg(page order by clicks desc, impressions desc limit 1)[offset(0)] as top_page
-            from {self.queries_table}
-            where brand = @brand and date between @start and @end and query is not null
-            group by query
-            having sum(impressions) >= 100
+              t.query,
+              sum(t.clicks) as clicks,
+              sum(t.impressions) as impressions,
+              safe_divide(sum(t.position * t.impressions), sum(t.impressions)) as position,
+              array_agg(t.page ignore nulls order by t.clicks desc, t.impressions desc limit 1)
+                [safe_offset(0)] as top_page
+            from {self.queries_table} as t
+            where t.brand = @brand and t.date between @start and @end and t.query is not null
+            group by t.query
+            having sum(t.impressions) >= 100
         """  # noqa: S608  # nosec B608
         return self._brand_window(sql, brand, start, end)
 
+    # Columns are qualified with the table alias: in BigQuery an unqualified name inside an aggregate
+    # (e.g. sum(cost) in HAVING) resolves to the SELECT alias of the same name, which fails with
+    # "Aggregations of aggregations are not allowed". These queries only run against real BigQuery.
     def search_terms(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
         sql = f"""
             select
-              search_term,
-              campaign_name,
-              any_value(currency) as currency,
-              logical_or(search_term_status in ('EXCLUDED', 'ADDED_EXCLUDED')) as excluded,
-              sum(clicks) as clicks,
-              sum(impressions) as impressions,
-              sum(cost) as cost,
-              sum(conversions) as conversions,
-              max(_fetched_at) as fetched_at
-            from {self.terms_table}
-            where brand = @brand and date between @start and @end
-            group by search_term, campaign_name
-            having sum(cost) > 0
+              t.search_term,
+              t.campaign_name,
+              any_value(t.currency) as currency,
+              logical_or(t.search_term_status in ('EXCLUDED', 'ADDED_EXCLUDED')) as excluded,
+              sum(t.clicks) as clicks,
+              sum(t.impressions) as impressions,
+              sum(t.cost) as cost,
+              sum(t.conversions) as conversions,
+              max(t._fetched_at) as fetched_at
+            from {self.terms_table} as t
+            where t.brand = @brand and t.date between @start and @end
+            group by t.search_term, t.campaign_name
+            having sum(t.cost) > 0
             order by cost desc
             limit 2000
         """  # noqa: S608  # nosec B608
@@ -483,15 +487,15 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
     def product_traffic(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
         sql = f"""
             select
-              product_id,
-              any_value(product_name) as product_name,
-              sum(item_views) as item_views,
-              sum(orders) as orders,
-              sum(units) as units,
-              count(distinct if(item_views is not null, date, null)) as days_with_views
-            from {self.products_table}
-            where brand = @brand and date between @start and @end
-            group by product_id
+              t.product_id,
+              any_value(t.product_name) as product_name,
+              sum(t.item_views) as item_views,
+              sum(t.orders) as orders,
+              sum(t.units) as units,
+              count(distinct if(t.item_views is not null, t.date, null)) as days_with_views
+            from {self.products_table} as t
+            where t.brand = @brand and t.date between @start and @end
+            group by t.product_id
         """  # noqa: S608  # nosec B608
         return self._brand_window(sql, brand, start, end)
 
