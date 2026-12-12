@@ -105,7 +105,7 @@ def test_sales_channels() -> None:
         },
     ]
     cs = rc.sales_channels(rows, compare=True)
-    assert [c.label for c in cs] == ["Online store", "App 152930385921", "Not in Shopify (GA4 only)"]
+    assert [c.label for c in cs] == ["Online store", "Mobile app", "Not in Shopify (GA4 only)"]
     web = cs[0]
     assert (
         web.tracked_rate == 0.9 and web.missed == 90 and web.share == 0.75 and web.prev_tracked_rate == 0.95

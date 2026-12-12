@@ -38,6 +38,9 @@ _SALES_CHANNELS = {
     "iphone": "Shop app (iPhone)",
     "android": "Shop app (Android)",
     "(not in Shopify)": "Not in Shopify (GA4 only)",
+    # Each brand's own mobile app (Gaurav, 12 Dec 2026): 1529… = ETravelSim, 2152… = Matrix.
+    "152930385921": "Mobile app",
+    "215236706305": "Mobile app",
 }
 
 
