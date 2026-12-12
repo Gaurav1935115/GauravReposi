@@ -13,7 +13,6 @@ import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import { useSortable, type Column } from "@/components/SortableTable";
 
 const READ_STYLE = { complete: "text-green-700", partial: "text-amber-700", unreadable: "text-slate-400" };
-const PAGE = 300;
 
 function Stat({ label, value, title }: { label: string; value: number; title?: string }) {
   return (
@@ -26,7 +25,6 @@ function Stat({ label, value, title }: { label: string; value: number; title?: s
 
 function FactsBlock({ b }: { b: BrandFacts }) {
   const [filter, setFilter] = useState<FactFilter>({ q: "", status: "active", sim: "all", readable: "all" });
-  const [limit, setLimit] = useState(PAGE);
   const columns = useMemo((): Column<ProductFact>[] => [
     { key: "destination", label: "Destination", value: (f) => f.destination, className: "px-3 py-2" },
     { key: "product", label: "Product", value: (f) => f.product_title },
@@ -41,9 +39,9 @@ function FactsBlock({ b }: { b: BrandFacts }) {
     { key: "status", label: "", csv: "Shopify status", exportValue: (f) => f.status },
   ], [b.currency]);
   const filtered = useMemo(() => filterFacts(b.facts, filter), [b.facts, filter]);
-  const { sorted, header, exportButton } = useSortable(filtered, columns);
+  const { sorted, page, pager, header, exportButton } = useSortable(filtered, columns);
   const s = factSummary(b.facts);
-  const set = (p: Partial<FactFilter>) => { setFilter((f) => ({ ...f, ...p })); setLimit(PAGE); };
+  const set = (p: Partial<FactFilter>) => { setFilter((f) => ({ ...f, ...p })); };
 
   return (
     <div className="space-y-3">
@@ -91,7 +89,7 @@ function FactsBlock({ b }: { b: BrandFacts }) {
             <tr>{columns.filter((c) => c.label !== "").map((c) => header(c))}</tr>
           </thead>
           <tbody>
-            {sorted.slice(0, limit).map((f) => (
+            {page.map((f) => (
               <tr key={f.variant_id} className="border-t border-slate-100 align-top">
                 <td className="px-3 py-1.5 font-medium">{f.destination ?? "—"}</td>
                 <td className="max-w-56 truncate py-1.5" title={f.product_title}>{f.product_title}</td>
@@ -110,11 +108,7 @@ function FactsBlock({ b }: { b: BrandFacts }) {
           </tbody>
         </table>
       </div>
-      {sorted.length > limit && (
-        <button type="button" onClick={() => setLimit((l) => l + PAGE * 3)} className="rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100">
-          Show more ({(sorted.length - limit).toLocaleString("en-IN")} not shown)
-        </button>
-      )}
+      {pager}
     </div>
   );
 }

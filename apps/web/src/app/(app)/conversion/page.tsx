@@ -189,7 +189,7 @@ function Table<T extends { key: string }>({ b, rows, cols, name, search, render 
 }) {
   const [text, setText] = useState("");
   const shown = useMemo(() => rows.filter((r) => matches(text, ...search(r))), [rows, text, search]);
-  const { sorted, header, exportButton } = useSortable(shown, cols);
+  const { page, pager, header, exportButton } = useSortable(shown, cols);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -201,9 +201,10 @@ function Table<T extends { key: string }>({ b, rows, cols, name, search, render 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
           <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr>{cols.map((c) => header(c))}</tr></thead>
-          <tbody>{sorted.map(render)}</tbody>
+          <tbody>{page.map(render)}</tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }

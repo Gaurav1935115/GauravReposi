@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Changed (tables show 50 rows at a time)
+- Every sortable table now shows 50 rows per page with First / Previous / Next / Last and "1–50 of 1,281" (Knowledge Base product facts, Merchant Center products, issues and offers, Google Ads tables, Search Console, keyword rankings, website and AI traffic breakdowns, conversion, Action Centre evidence, Content Studio, AI answers). Sorting, searching or filtering goes back to page 1. Export CSV still downloads every matching row, not just the page. Replaces the old 300-row caps and "Show more".
 ### Added (AI Visibility: prompt tracking)
 - AI answers tab: track up to 100 customer questions per brand and see what ChatGPT, Gemini and Perplexity (Claude optional) answer, through DataForSEO's LLM Responses API with web search on, asked from a chosen country. For each answer: is the brand named, at which position among the tracked brands, is its site cited, which competitors are named and cited. Per-assistant mention and citation rates, share of voice against competitors, the sites the assistants cite, a prompt × assistant grid (sortable, searchable, CSV export) and the full answer with its sources. Answers are external text: matched by name in code and shown as plain text, never sent to another model.
 - Weekly check every Monday 08:30 IST plus Run now (people who manage integrations) with a live progress bar. Spend is capped per brand per month (default US$20, DataForSEO's own cost per answer); a run stops before an answer that would go over. One failed answer is recorded and the run carries on; a rejected login stops it.

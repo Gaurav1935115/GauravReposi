@@ -35,3 +35,16 @@ export function nextSort<K extends string>(cur: Sort<K>, key: K, first: Dir): So
   if (cur.dir === first) return { key, dir: first === "asc" ? "desc" : "asc" };
   return null;
 }
+
+export const PAGE_SIZE = 50;
+
+/** The rows of one page (0-based; an out-of-range page is clamped) and a "1–50 of 1,281" label. */
+export function pageOf<T>(rows: T[], page: number, size: number = PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const start = p * size;
+  const items = rows.slice(start, start + size);
+  const fmt = (n: number) => n.toLocaleString("en-IN");
+  const label = rows.length === 0 ? "0 rows" : `${fmt(start + 1)}–${fmt(start + items.length)} of ${fmt(rows.length)}`;
+  return { items, page: p, pages, label };
+}

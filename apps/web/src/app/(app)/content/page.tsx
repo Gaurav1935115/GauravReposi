@@ -159,7 +159,7 @@ function ArticleList({ brandId, onOpen }: { brandId: string; onOpen: (id: string
     const needle = q.trim().toLowerCase();
     return (data?.pieces ?? []).filter((p) => !needle || `${p.title} ${p.target_keyword}`.toLowerCase().includes(needle));
   }, [data, q]);
-  const { sorted, header, exportButton } = useSortable(filtered, columns);
+  const { sorted, page, pager, header, exportButton } = useSortable(filtered, columns);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
@@ -192,7 +192,7 @@ function ArticleList({ brandId, onOpen }: { brandId: string; onOpen: (id: string
                 <tr>{columns.map((c) => header(c, { scope: "col" }))}</tr>
               </thead>
               <tbody>
-                {sorted.map((p) => (
+                {page.map((p) => (
                   <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50">
                     <td className="px-3 py-2">
                       <button type="button" onClick={() => onOpen(p.id)} className="text-left font-medium text-blue-700 hover:underline">{p.title}</button>
@@ -209,6 +209,7 @@ function ArticleList({ brandId, onOpen }: { brandId: string; onOpen: (id: string
             </table>
           </div>
         )}
+        {pager}
       </div>
       <div className="space-y-4">
         {adding && (
