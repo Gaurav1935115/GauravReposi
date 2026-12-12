@@ -14,6 +14,7 @@ locals {
     # References only (no values): the OAuth client secret is added by hand; refresh tokens by the app.
     MOS_GOOGLE_OAUTH_CLIENT_SECRET_REF = "gsm:${google_secret_manager_secret.oauth_client.id}/versions/latest"
     MOS_GSC_TOKEN_SECRET               = google_secret_manager_secret.gsc_tokens.id
+    MOS_ANTHROPIC_API_KEY_REF          = "gsm:${google_secret_manager_secret.anthropic_api_key.id}/versions/latest"
   }
   secret_env = {
     MOS_DATABASE_URL   = "mos-database-url"

@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     # and the Secret Manager secret (projects/<p>/secrets/<id>) that receives refresh tokens.
     google_oauth_client_secret_ref: str = ""
     gsc_token_secret: str = ""
+    # AI gateway (D6): Claude API key as a secret reference (gsm:...); empty = AI features off.
+    anthropic_api_key_ref: str = ""
+    ai_model: str = "claude-opus-5-5"
+    # Spend cap per gateway instance (one daily Action Centre run), in US$.
+    ai_run_budget_usd: float = 1.0
 
     @property
     def dev_login_enabled(self) -> bool:

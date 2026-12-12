@@ -81,6 +81,16 @@ Then in the app: Integrations › Connect a Search Console property › choose t
 `mos-gsc-oauth-tokens` (the runtime account may add and read versions). Revoke at
 https://myaccount.google.com/permissions.
 
+## AI provider key (Claude)
+The AI gateway (Action Centre explanations) reads a Claude API key from the secret `mos-anthropic-api-key`
+in this project; Terraform creates it empty and gives `mos-runtime` read access. To turn AI on:
+1. In the Claude Console (console.anthropic.com), set a monthly spend limit and create an API key.
+2. Secret Manager > `mos-anthropic-api-key` > New version > paste the key. Never paste it in chat, code or tickets.
+
+The app reads it within 5 minutes; until a version exists AI features stay off and nothing else changes.
+Each daily Action Centre run is also capped in the app (`MOS_AI_RUN_BUDGET_USD`, default US$1).
+To rotate, add a new version and disable the old one.
+
 ## Warehouse transforms (dbt)
 `warehouse/dbt` is built into the `dbt` image and runs as the `mos-dbt` Cloud Run job (`dbt build`: models, then
 tests), started hourly at :20 (Asia/Kolkata) by the `mos-dbt` Cloud Scheduler job. It writes `mos_stg` and

@@ -38,7 +38,7 @@ heartbeat task via Redis; web app type-checks, lints, tests (2) and builds.
 | Monorepo scaffold, CI | Done, on `main` |
 | Sign-in, sessions, RBAC, admin, kill switch | Built and tested (58 backend tests, incl. API tests on real Postgres). Google sign-in verified only against a stub issuer until the Workspace OAuth client exists |
 | Action gate | Logic + tests done; no executors exist yet |
-| AI gateway | Core + tests done; used for Action Centre explanations (number-grounding check). No provider adapter configured yet, so explanations stay empty |
+| AI gateway | Core + tests done; Claude adapter added 12 Dec. Explanations start once Gaurav adds a key version to `mos-anthropic-api-key` (staging) |
 | Keyword rankings | DataForSEO daily rank checks (56 ETravelSim keywords live in staging since 12 Dec); SEO Intelligence page shows position, change, history, ranking page and competitors |
 | Action Centre | Five rules, daily task 07:45 IST, API and page built and tested on Postgres. Decisions are records only; no executor changes anything external |
 | Integration hub | Built: connections, sync runs, errors, API usage, data-quality checks, 15-min scheduler, manual refresh, history import, Integrations page |

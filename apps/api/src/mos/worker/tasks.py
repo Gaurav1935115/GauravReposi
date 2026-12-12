@@ -77,12 +77,13 @@ def run_recommendations() -> dict[str, Any]:
 
 
 async def _run_recommendations() -> dict[str, Any]:
+    from mos.ai_gateway.factory import build_gateway
     from mos.db import SessionLocal
     from mos.metrics.warehouse import get_mart_reader
     from mos.recommendations.engine import run
 
     async with SessionLocal() as db:
-        return await run(db, get_mart_reader())
+        return await run(db, get_mart_reader(), gateway=build_gateway())
 
 
 async def _sync(cid: uuid.UUID, kind: str, window: tuple[datetime, datetime] | None = None) -> dict[str, Any]:
