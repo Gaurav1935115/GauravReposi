@@ -89,3 +89,22 @@ resource "google_secret_manager_secret_iam_member" "gsc_tokens_runtime" {
   role      = each.value
   member    = "serviceAccount:${google_service_account.runtime.email}"
 }
+
+# Claude API key for the AI gateway (Action Centre explanations). Created empty; the key is added by
+# hand as a new version (README: AI provider key). Its value never enters Terraform state.
+resource "google_secret_manager_secret" "anthropic_api_key" {
+  project   = var.project_id
+  secret_id = "mos-anthropic-api-key"
+  labels    = local.labels
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret_iam_member" "anthropic_api_key_runtime" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.anthropic_api_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.runtime.email}"
+}

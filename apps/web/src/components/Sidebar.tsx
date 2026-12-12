@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { CURRENT_PHASE, NAV } from "@/lib/navigation";
+import { usePathname } from "next/navigation";
+import { CURRENT_PHASE, isActive, NAV } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
 
 /** Brand switcher as tabs: applies to every page (All brands shows each brand side by side). */
@@ -24,6 +25,7 @@ function BrandTabs() {
 }
 
 export function Sidebar() {
+  const pathname = usePathname() ?? "/";
   return (
     <nav aria-label="Main" className="w-64 shrink-0 border-r border-slate-200 bg-white p-3">
       <div className="px-2 pb-3 text-lg font-semibold">Marketing OS</div>
@@ -31,10 +33,12 @@ export function Sidebar() {
       <ul className="space-y-0.5">
         {NAV.map((item) => {
           const available = item.phase <= CURRENT_PHASE;
+          const active = available && isActive(item.href, pathname);
           return (
             <li key={item.href}>
               {available ? (
-                <Link href={item.href} className="block rounded px-2 py-1.5 text-sm hover:bg-slate-100">
+                <Link href={item.href} aria-current={active ? "page" : undefined}
+                  className={`block rounded border-l-2 px-2 py-1.5 text-sm ${active ? "border-blue-600 bg-blue-50 font-medium text-blue-700" : "border-transparent text-slate-700 hover:bg-slate-100"}`}>
                   {item.label}
                 </Link>
               ) : (

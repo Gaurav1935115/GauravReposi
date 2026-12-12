@@ -42,3 +42,9 @@ export const PERIODS = [
   { key: "sply", label: "Same period last year" },
   { key: "custom", label: "Custom range" },
 ] as const;
+
+/** The nav item a path belongs to: "/" only on the dashboard itself, others also on their sub-paths. */
+export function isActive(href: string, pathname: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}

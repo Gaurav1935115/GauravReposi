@@ -14,13 +14,26 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mos import audit
-from mos.auth.deps import require_brand_permission
+from mos.auth.deps import require_any_brand_permission, require_brand_permission
 from mos.auth.rbac import Principal
 from mos.auth.sessions import current_principal
 from mos.db import get_session
 from mos.models import Recommendation, RecommendationComment, User, UserBrandRole
+from mos.recommendations import run_state
 
 router = APIRouter(prefix="/api/v1/actions", tags=["actions"])
+
+
+def enqueue(task_name: str, *args: Any) -> None:
+    """Indirection so tests can capture enqueues without a broker."""
+    from mos.worker.celery_app import app
+
+    app.send_task(task_name, args=list(args))
+
+
+def state_store() -> run_state.Store:
+    return run_state.redis_store()
+
 
 # Which permission approves or rejects a recommendation of each risk.
 APPROVE_PERMISSION = {
@@ -115,6 +128,50 @@ async def _get(db: AsyncSession, principal: Principal, rid: uuid.UUID, perm: str
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Recommendation not found")
     require_brand_permission(principal, perm, rec.brand_id)
     return rec
+
+
+class RunStateOut(BaseModel):
+    status: Literal["never", "queued", "running", "done", "failed"]
+    trigger: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    result: dict[str, Any] | None = None
+
+
+@router.get("/run", response_model=RunStateOut)
+async def run_status(
+    principal: Principal = Depends(current_principal), store: run_state.Store = Depends(state_store)
+) -> RunStateOut:
+    require_any_brand_permission(principal, "actions.view")
+    state = await run_state.get(store)
+    return RunStateOut(**state) if state else RunStateOut(status="never")
+
+
+@router.post("/run", response_model=RunStateOut, status_code=status.HTTP_202_ACCEPTED)
+async def run_now(
+    request: Request,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+    store: run_state.Store = Depends(state_store),
+) -> RunStateOut:
+    """Run the rules now instead of waiting for 07:45 IST. Creates Action Centre items only;
+    nothing outside the platform changes."""
+    require_any_brand_permission(principal, "actions.approve.standard")
+    if not await run_state.try_start(store, "manual"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "A run is already in progress")
+    enqueue("mos.worker.tasks.run_recommendations", "manual")
+    audit.record(
+        db,
+        actor_type="user",
+        actor_id=str(principal.user_id),
+        action="recommendations.run",
+        object_type="recommendations",
+        object_id="all",
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    await db.commit()
+    state = await run_state.get(store)
+    return RunStateOut(**(state or {"status": "queued"}))
 
 
 @router.get("", response_model=list[RecommendationOut])
