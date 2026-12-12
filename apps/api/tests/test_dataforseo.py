@@ -58,6 +58,7 @@ def test_normalise_keywords() -> None:
     assert [k["keyword"] for k in KWS] == ["europe esim", "europe esim", "japan esim"]
     assert KWS[0] == {"keyword": "europe esim", "country": "US", "device": "desktop", "language": "en"}
     assert len(normalise_keywords([{"keyword": "a b", "country": "US"}] * 3)) == 1
+    assert normalise_keywords([{"keyword": "esim türkei", "country": "DE"}])[0]["language"] == "de"
     for bad in ([], [{"keyword": "x", "country": "US"}], [{"keyword": "abc", "country": "ZZ"}]):
         with pytest.raises(ValueError):
             normalise_keywords(bad)

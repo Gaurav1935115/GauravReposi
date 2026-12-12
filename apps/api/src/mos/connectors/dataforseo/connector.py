@@ -40,6 +40,17 @@ LOCATIONS: dict[str, int] = {
     "NZ": 2554,
     "IE": 2372,
 }
+# Main search language per country, used when a keyword doesn't name one.
+LANGUAGES: dict[str, str] = {
+    "DE": "de",
+    "FR": "fr",
+    "IT": "it",
+    "ES": "es",
+    "NL": "nl",
+    "JP": "ja",
+    "TH": "th",
+    "AE": "ar",
+}
 DEVICES = ("desktop", "mobile")
 DEFAULT_DEPTH = 20
 MAX_KEYWORDS = 200
@@ -90,7 +101,7 @@ def normalise_keywords(raw: Any) -> list[dict[str, Any]]:
         keyword = " ".join(str(k.get("keyword", "")).lower().split())
         country = str(k.get("country", "")).upper()
         device = str(k.get("device", "desktop")).lower()
-        language = str(k.get("language", "en")).lower()
+        language = str(k.get("language") or LANGUAGES.get(country, "en")).lower()
         if not 2 <= len(keyword) <= 200:
             raise ValueError(f"keyword {keyword!r} must be 2-200 characters")
         if country not in LOCATIONS:

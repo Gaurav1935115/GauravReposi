@@ -26,6 +26,8 @@ export default function IntegrationsPage() {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [runs, setRuns] = useState<Record<string, Run[]>>({});
   const [message, setMessage] = useState<string | null>(null);
+  // Which add-form last submitted, so its result shows under that form only (null = page-level message).
+  const [formFor, setFormFor] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -74,8 +76,9 @@ export default function IntegrationsPage() {
 
   const manageable = (me?.brands ?? []).filter((b) => b.permissions.includes("integrations.manage"));
 
-  const act = async (fn: () => Promise<unknown>, ok: string): Promise<boolean> => {
+  const act = async (fn: () => Promise<unknown>, ok: string, form: string | null = null): Promise<boolean> => {
     setMessage(null);
+    setFormFor(form);
     try {
       await fn();
       setMessage(ok);
@@ -145,6 +148,7 @@ export default function IntegrationsPage() {
                 {canManage(c.brand_id) ? (
                   <form className="mt-2 space-y-2" onSubmit={(e) => {
                     e.preventDefault();
+                    setFormFor(null);
                     const f = new FormData(e.currentTarget);
                     const { keywords, errors } = parseKeywords(String(f.get("keywords") ?? ""));
                     if (errors.length) { setMessage(errors.join(" ")); return; }
@@ -238,6 +242,7 @@ export default function IntegrationsPage() {
       {manageable.length > 0 && (
         <form className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm" onSubmit={(e) => {
           e.preventDefault();
+          setFormFor("shopify");
           const f = new FormData(e.currentTarget);
           const form = e.currentTarget;
           const target = String(f.get("brand_id"));
@@ -248,7 +253,7 @@ export default function IntegrationsPage() {
             display_name: f.get("name"), secret_ref: f.get("secret_ref"),
             client_id: String(f.get("client_id") ?? "").trim() || null,
             webhook_secret_ref: f.get("webhook_secret_ref") || null,
-          }) }), `Connection added to ${brandName(target)}. Use Test connection next.${hidden}`).then((ok) => {
+          }) }), `Connection added to ${brandName(target)}. Use Test connection next.${hidden}`, "shopify").then((ok) => {
             // Keep what was typed when the request fails, so it can be corrected.
             if (ok) form.reset();
           });
@@ -272,13 +277,14 @@ export default function IntegrationsPage() {
           </div>
           <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Add connection</button>
           {/* The page-level message is far above this form, so repeat it here where the person is looking. */}
-          {message && <p className="text-sm text-slate-700">{message}</p>}
+          {message && formFor === "shopify" && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}
 
       {manageable.length > 0 && (
         <form className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm" onSubmit={(e) => {
           e.preventDefault();
+          setFormFor("search_console");
           const f = new FormData(e.currentTarget);
           const form = e.currentTarget;
           const target = String(f.get("brand_id"));
@@ -286,7 +292,7 @@ export default function IntegrationsPage() {
           void act(() => api("/api/v1/integrations", { method: "POST", body: JSON.stringify({
             brand_id: f.get("brand_id"), integration_key: "search_console",
             external_account_id: String(f.get("property") ?? "").trim(), display_name: f.get("name"),
-          }) }), `Search Console property added to ${brandName(target)}. Use Test connection next.${hidden}`).then((ok) => {
+          }) }), `Search Console property added to ${brandName(target)}. Use Test connection next.${hidden}`, "search_console").then((ok) => {
             if (ok) form.reset();
           });
         }}>
@@ -304,13 +310,14 @@ export default function IntegrationsPage() {
             <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
           </div>
           <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Add property</button>
-          {message && <p className="text-sm text-slate-700">{message}</p>}
+          {message && formFor === "search_console" && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}
 
       {manageable.length > 0 && (
         <form className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm" onSubmit={(e) => {
           e.preventDefault();
+          setFormFor("dataforseo");
           const f = new FormData(e.currentTarget);
           const form = e.currentTarget;
           const target = String(f.get("brand_id"));
@@ -323,7 +330,7 @@ export default function IntegrationsPage() {
             external_account_id: String(f.get("domain") ?? "").trim(), display_name: f.get("name"),
             login_ref: f.get("login_ref"), secret_ref: f.get("secret_ref"), keywords,
             monthly_budget_usd: budget ? Number(budget) : null,
-          }) }), `DataForSEO added to ${brandName(target)}. Use Test connection next.${hidden}`).then((ok) => {
+          }) }), `DataForSEO added to ${brandName(target)}. Use Test connection next.${hidden}`, "dataforseo").then((ok) => {
             if (ok) form.reset();
           });
         }}>
@@ -331,7 +338,9 @@ export default function IntegrationsPage() {
           <p className="text-xs text-slate-500">
             Checks each keyword&apos;s Google position once a day. Rankings can&apos;t be fetched for past days, so tracking
             starts today. Calls stop for the month when the budget is reached. One keyword per line:
-            keyword | country | device (desktop or mobile), e.g. &quot;europe esim | US | mobile&quot;.
+            keyword | country | device, e.g. &quot;esim türkei | Germany | mobile&quot;. Country can be a name or a
+            two-letter code; device is desktop (default) or mobile. Searches use the country&apos;s main language
+            (German for Germany); add a fourth column such as &quot;| en&quot; to change it.
           </p>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
             <select name="brand_id" required defaultValue={brand?.id ?? manageable[0]?.id} className="rounded border border-slate-300 px-2 py-1">
@@ -346,7 +355,7 @@ export default function IntegrationsPage() {
           <textarea name="keywords" required rows={5} placeholder={"europe esim | US | desktop\njapan esim | IN | mobile"}
             className="w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs" />
           <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Start tracking</button>
-          {message && <p className="text-sm text-slate-700">{message}</p>}
+          {message && formFor === "dataforseo" && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}
     </section>

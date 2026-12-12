@@ -22,32 +22,81 @@ export type Connection = {
 
 export type Keyword = { keyword: string; country: string; device?: string; language?: string };
 
+/** Countries the rank tracker supports (must match the API's LOCATIONS), with the names people type. */
+export const COUNTRIES: Record<string, string[]> = {
+  US: ["united states", "usa", "america", "united states of america"],
+  GB: ["united kingdom", "uk", "great britain", "britain", "england"],
+  IN: ["india"], AU: ["australia"], CA: ["canada"], DE: ["germany", "deutschland"], FR: ["france"],
+  IT: ["italy", "italia"], ES: ["spain", "espana", "españa"], NL: ["netherlands", "holland"],
+  AE: ["united arab emirates", "uae"], SG: ["singapore"], JP: ["japan"], TH: ["thailand"],
+  NZ: ["new zealand"], IE: ["ireland"],
+};
+
+/** Search language per country when the line doesn't give one. */
+const LANGUAGE: Record<string, string> = { DE: "de", FR: "fr", IT: "it", ES: "es", NL: "nl", JP: "ja", TH: "th", AE: "ar" };
+
+const BY_NAME = new Map<string, string>(
+  Object.entries(COUNTRIES).flatMap(([code, names]): [string, string][] => [
+    [code.toLowerCase(), code], ...names.map((n): [string, string] => [n, code]),
+  ]),
+);
+
+export function countryCode(value: string): string | null {
+  return BY_NAME.get(value.trim().toLowerCase().replace(/\s+/g, " ")) ?? null;
+}
+
 /**
- * Parse one keyword per line as "keyword | country | device", e.g. "europe esim | US | mobile".
- * Device defaults to desktop. Lines without a two-letter country are reported, not guessed.
+ * Parse one keyword per line as "keyword | country | device | language", e.g. "esim usa | Germany | mobile".
+ * Country may be a name or a two-letter code. Device defaults to desktop; language defaults to the
+ * country's main search language (German for Germany, English for the US). Bad lines are summarised in
+ * one message rather than listed one by one.
  */
 export function parseKeywords(text: string): { keywords: Keyword[]; errors: string[] } {
   const keywords: Keyword[] = [];
-  const errors: string[] = [];
+  const badCountry: number[] = [];
+  const badDevice: number[] = [];
+  const unknown = new Set<string>();
   text.split("\n").forEach((line, i) => {
     const parts = line.split("|").map((p) => p.trim());
     if (!parts[0]) return;
-    const [keyword, country, device] = parts;
-    if (!country || !/^[A-Za-z]{2}$/.test(country)) {
-      errors.push(`Line ${i + 1}: add a two-letter country, e.g. "${keyword} | US"`);
+    const [keyword, country = "", device = "", language = ""] = parts;
+    // A pasted header row ("keyword | country | device") is not a keyword.
+    if (keyword.toLowerCase() === "keyword" && (!country || country.toLowerCase() === "country")) return;
+    const code = countryCode(country);
+    if (!code) {
+      badCountry.push(i + 1);
+      if (country) unknown.add(country);
       return;
     }
     if (device && !["desktop", "mobile"].includes(device.toLowerCase())) {
-      errors.push(`Line ${i + 1}: device must be desktop or mobile`);
+      badDevice.push(i + 1);
       return;
     }
-    keywords.push({ keyword, country: country.toUpperCase(), device: (device || "desktop").toLowerCase() });
+    keywords.push({
+      keyword, country: code, device: (device || "desktop").toLowerCase(),
+      language: (language || LANGUAGE[code] || "en").toLowerCase(),
+    });
   });
+  const errors: string[] = [];
+  if (badCountry.length) {
+    const what = unknown.size ? ` (not recognised: ${[...unknown].slice(0, 3).join(", ")})` : "";
+    errors.push(
+      `${lines(badCountry)} need a country${what}. Use a name or code from: ${Object.keys(COUNTRIES).join(", ")}.`,
+    );
+  }
+  if (badDevice.length) errors.push(`${lines(badDevice)}: device must be desktop or mobile.`);
   return { keywords, errors };
 }
 
+function lines(nums: number[]): string {
+  const shown = nums.slice(0, 5).join(", ");
+  return nums.length === 1 ? `Line ${shown}` : `${nums.length} lines (${shown}${nums.length > 5 ? ", …" : ""})`;
+}
+
 export function formatKeywords(keywords: Keyword[] | null | undefined): string {
-  return (keywords ?? []).map((k) => `${k.keyword} | ${k.country} | ${k.device ?? "desktop"}`).join("\n");
+  return (keywords ?? [])
+    .map((k) => `${k.keyword} | ${k.country} | ${k.device ?? "desktop"}${k.language ? ` | ${k.language}` : ""}`)
+    .join("\n");
 }
 
 export type Run = {
