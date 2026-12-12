@@ -33,7 +33,7 @@ export function WebBreakdown({ rows: all, kind, label: dim, currency, exportName
   const [text, setText] = useState("");
   const cols = useMemo(() => rowColumns(kind, dim, currency), [kind, dim, currency]);
   const rows = useMemo(() => all.filter((r) => matches(text, r.key, kind === "devices" ? deviceLabel(r.key) : null)), [all, text, kind]);
-  const { sorted, header, exportButton } = useSortable(rows, cols);
+  const { page, pager, header, exportButton } = useSortable(rows, cols);
   if (all.length === 0) return <p className="text-sm text-slate-500">No sessions in this period.</p>;
   const label = dim.toLowerCase();
   return (
@@ -53,7 +53,7 @@ export function WebBreakdown({ rows: all, kind, label: dim, currency, exportName
             <tr>{cols.map((c) => header(c))}</tr>
           </thead>
           <tbody>
-            {sorted.map((r) => {
+            {page.map((r) => {
               const url = kind === "landing_pages" ? pageUrl(r.key) : null;
               const ch = webChange({ change: r.sessions_change, previous: r.prev_sessions, better: r.sessions_change === null ? null : r.sessions_change > 0 });
               return (
@@ -84,6 +84,7 @@ export function WebBreakdown({ rows: all, kind, label: dim, currency, exportName
           </tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }

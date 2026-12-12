@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextSort, sortRows } from "./sort";
+import { nextSort, pageOf, sortRows } from "./sort";
 
 const rows = [
   { k: "b", n: 2 as number | null },
@@ -27,5 +27,17 @@ describe("nextSort", () => {
     expect(b).toEqual({ key: "clicks", dir: "asc" });
     expect(nextSort(b, "clicks", "desc")).toBeNull();
     expect(nextSort(b, "position", "asc")).toEqual({ key: "position", dir: "asc" });
+  });
+});
+
+describe("pageOf", () => {
+  const rows = Array.from({ length: 123 }, (_, i) => i);
+  it("slices 50 at a time and clamps", () => {
+    expect(pageOf(rows, 0)).toMatchObject({ page: 0, pages: 3, label: "1–50 of 123" });
+    expect(pageOf(rows, 2).items).toEqual(rows.slice(100));
+    expect(pageOf(rows, 2).label).toBe("101–123 of 123");
+    expect(pageOf(rows, 9).page).toBe(2);
+    expect(pageOf([], 0)).toMatchObject({ items: [], pages: 1, label: "0 rows" });
+    expect(pageOf(Array(1281).fill(0), 0).label).toBe("1–50 of 1,281");
   });
 });

@@ -173,7 +173,7 @@ function Campaigns({ b }: { b: BrandAds }) {
   const [text, setText] = useState("");
   const cols = useMemo(() => campaignColumns(b), [b]);
   const rows = useMemo(() => b.campaigns.filter((c) => matches(text, c.name, c.channel && channelLabel(c.channel))), [b.campaigns, text]);
-  const { sorted, header, exportButton } = useSortable(rows, cols);
+  const { page, pager, header, exportButton } = useSortable(rows, cols);
   if (b.campaigns.length === 0) return <p className="text-sm text-slate-500">No campaign spend in this period.</p>;
   return (
     <div className="space-y-2">
@@ -186,7 +186,7 @@ function Campaigns({ b }: { b: BrandAds }) {
           <tr>{cols.map((c) => header(c))}</tr>
         </thead>
         <tbody>
-          {sorted.map((c) => (
+          {page.map((c) => (
             <tr key={c.campaign_id} className="border-t border-slate-100">
               <td className="px-3 py-1.5">{c.name ?? c.campaign_id}</td>
               <td>{channelLabel(c.channel)}</td>
@@ -202,6 +202,7 @@ function Campaigns({ b }: { b: BrandAds }) {
         </tbody>
       </table>
     </div>
+    {pager}
     </div>
   );
 }
@@ -238,7 +239,7 @@ function EntityTable({ b, kind }: { b: BrandAds; kind: Kind }) {
   const kw = kind === "keywords";
   const cols = useMemo(() => entityColumns(kind, b), [kind, b]);
   const rows = useMemo(() => all.filter((e) => matches(text, e.name, e.campaign, e.ad_group)), [all, text]);
-  const { sorted, header, exportButton } = useSortable(rows, cols);
+  const { page, pager, header, exportButton } = useSortable(rows, cols);
   if (all.length === 0) return <p className="text-sm text-slate-500">No {kw ? "keyword" : "ad group"} data in this period.</p>;
   return (
     <div className="space-y-2">
@@ -252,7 +253,7 @@ function EntityTable({ b, kind }: { b: BrandAds; kind: Kind }) {
             <tr>{cols.map((c) => header(c))}</tr>
           </thead>
           <tbody>
-            {sorted.map((e) => (
+            {page.map((e) => (
               <tr key={e.id} className="border-t border-slate-100">
                 <td className="px-3 py-1.5">{e.name ?? <span className="text-slate-400" title="Removed more than 14 days ago">(removed)</span>}</td>
                 {kw && <td className="text-slate-600">{statusLabel(e.match_type)}</td>}
@@ -276,6 +277,7 @@ function EntityTable({ b, kind }: { b: BrandAds; kind: Kind }) {
           </tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }
@@ -297,7 +299,7 @@ function Terms({ b }: { b: BrandAds }) {
     () => b.terms.filter((t) => (!onlyWasted || t.wasted) && t.search_term.toLowerCase().includes(text.trim().toLowerCase())),
     [b.terms, onlyWasted, text],
   );
-  const { sorted, header, exportButton } = useSortable(rows, TERM_COLUMNS);
+  const { sorted, page, pager, header, exportButton } = useSortable(rows, TERM_COLUMNS);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -317,7 +319,7 @@ function Terms({ b }: { b: BrandAds }) {
             <tr>{TERM_COLUMNS.map((c) => header(c))}</tr>
           </thead>
           <tbody>
-            {sorted.map((t) => (
+            {page.map((t) => (
               <tr key={t.search_term} className={`border-t border-slate-100 ${t.wasted ? "bg-amber-50/60" : ""}`}>
                 <td className="px-3 py-1.5">{t.search_term}</td>
                 <td className="text-slate-600">{t.campaign ?? "—"}</td>
@@ -331,6 +333,7 @@ function Terms({ b }: { b: BrandAds }) {
           </tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }

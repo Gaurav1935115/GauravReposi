@@ -55,7 +55,7 @@ function BrandBlock({ b }: { b: BrandRanks }) {
   const [query, setQuery] = useState("");
   const countries = useMemo(() => [...new Set(b.keywords.map((k) => k.country))].sort(), [b.keywords]);
   const filtered = useMemo(() => filterAndSort(b.keywords, filter, "rank", country, query), [b.keywords, filter, country, query]);
-  const { sorted: shown, header, exportButton } = useSortable(filtered, RANK_COLUMNS);
+  const { sorted: shown, page, pager, header, exportButton } = useSortable(filtered, RANK_COLUMNS);
   const s = b.summary;
 
   return (
@@ -112,7 +112,7 @@ function BrandBlock({ b }: { b: BrandRanks }) {
                 <tr>{RANK_COLUMNS.filter((c) => c.key !== "device").map((c) => header(c))}</tr>
               </thead>
               <tbody>
-                {shown.map((k) => {
+                {page.map((k) => {
                   const m = movementLabel(k);
                   return (
                     <tr key={`${k.keyword}|${k.country}|${k.device}`} className="border-t border-slate-100 align-top">
@@ -133,6 +133,7 @@ function BrandBlock({ b }: { b: BrandRanks }) {
               </tbody>
             </table>
           </div>
+          {pager}
         </>
       )}
     </div>

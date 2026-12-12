@@ -168,7 +168,7 @@ const ISSUE_COLUMNS: Column<Issue>[] = [
 ];
 
 function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => void }) {
-  const { sorted, header, exportButton } = useSortable(b.issues, ISSUE_COLUMNS);
+  const { page, pager, header, exportButton } = useSortable(b.issues, ISSUE_COLUMNS);
   return (
     <div className="space-y-2">
     <div className="flex justify-end">{exportButton(`${b.name} Merchant Center issues`)}</div>
@@ -178,7 +178,7 @@ function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => voi
           <tr>{ISSUE_COLUMNS.map((c) => header(c))}</tr>
         </thead>
         <tbody>
-          {sorted.map((i) => (
+          {page.map((i) => (
             <tr key={`${i.code}|${i.servability}`} className="border-t border-slate-100 align-top">
               <td className="px-3 py-1.5">
                 <button type="button" className="text-left text-blue-700 underline" onClick={() => onPick(i.code)} title={i.code}>{issueLabel(i)}</button>
@@ -198,6 +198,7 @@ function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => voi
         </tbody>
       </table>
     </div>
+    {pager}
     </div>
   );
 }
@@ -217,7 +218,7 @@ function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCod
   const [status, setStatus] = useState("all");
   const [text, setText] = useState("");
   const filtered = useMemo(() => filterIssueProducts(b.issue_products, code, status, text), [b.issue_products, code, status, text]);
-  const { sorted: shown, header, exportButton } = useSortable(filtered, PRODUCT_COLUMNS);
+  const { sorted: shown, page, pager, header, exportButton } = useSortable(filtered, PRODUCT_COLUMNS);
   const label = (c: string) => issueLabel(b.issues.find((i) => i.code === c) ?? { code: c, description: null });
   return (
     <div className="space-y-2">
@@ -241,7 +242,7 @@ function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCod
             <tr>{PRODUCT_COLUMNS.filter((c) => c.key !== "link").map((c) => header(c))}</tr>
           </thead>
           <tbody>
-            {shown.slice(0, 300).map((p) => {
+            {page.map((p) => {
               const [, lang, label2] = p.product_id.split(":");
               return (
                 <tr key={p.product_id} className="border-t border-slate-100 align-top">
@@ -259,7 +260,7 @@ function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCod
           </tbody>
         </table>
       </div>
-      {shown.length > 300 && <p className="text-xs text-slate-500">Showing the first 300. Narrow by issue or status to see the rest.</p>}
+      {pager}
     </div>
   );
 }
@@ -274,7 +275,7 @@ const OFFER_COLUMNS: Column<Offer>[] = [
 ];
 
 function TopProducts({ b }: { b: BrandMerchant }) {
-  const { sorted, header, exportButton } = useSortable(b.offers, OFFER_COLUMNS);
+  const { page, pager, header, exportButton } = useSortable(b.offers, OFFER_COLUMNS);
   return (
     <div className="space-y-2">
     <div className="flex justify-end">{exportButton(`${b.name} Merchant Center top products`)}</div>
@@ -284,7 +285,7 @@ function TopProducts({ b }: { b: BrandMerchant }) {
           <tr>{OFFER_COLUMNS.map((c) => header(c))}</tr>
         </thead>
         <tbody>
-          {sorted.map((o) => (
+          {page.map((o) => (
             <tr key={o.offer_id} className="border-t border-slate-100">
               <td className="max-w-sm truncate px-3 py-1.5" title={o.title ?? ""}>{o.title ?? "—"}</td>
               <td className="text-xs text-slate-600">{o.offer_id}</td>
@@ -299,6 +300,7 @@ function TopProducts({ b }: { b: BrandMerchant }) {
         </tbody>
       </table>
     </div>
+    {pager}
     </div>
   );
 }

@@ -114,7 +114,7 @@ function Grid({ d, onOpen, onToggle }: { d: AnswersData; onOpen: (id: string) =>
     const n = q.trim().toLowerCase();
     return d.results.filter((r) => !n || r.text.toLowerCase().includes(n));
   }, [d, q]);
-  const { sorted, header, exportButton } = useSortable(rows, columns);
+  const { sorted, page, pager, header, exportButton } = useSortable(rows, columns);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -131,7 +131,7 @@ function Grid({ d, onOpen, onToggle }: { d: AnswersData; onOpen: (id: string) =>
             {sorted.length === 0 && (
               <tr><td colSpan={columns.length + 1} className="px-3 py-6 text-center text-slate-500">{d.results.length ? "No prompt matches." : "No prompts yet. Add the questions your customers ask below."}</td></tr>
             )}
-            {sorted.map((r) => {
+            {page.map((r) => {
               const named = engines.filter((e) => r.engines[e]?.mentioned).length;
               const checked = engines.filter((e) => r.engines[e] && !r.engines[e]?.error).length;
               return (
@@ -165,6 +165,7 @@ function Grid({ d, onOpen, onToggle }: { d: AnswersData; onOpen: (id: string) =>
           </tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }
@@ -231,7 +232,7 @@ function Domains({ d }: { d: AnswersData }) {
     { key: "who", label: "Whose", value: (r) => (r.is_brand ? d.name : r.competitor ?? ""), className: "px-2" },
     { key: "answers", label: "Answers citing it", value: (r) => r.answers, className: "px-3 text-right" },
   ], [d]);
-  const { sorted, header, exportButton } = useSortable(d.cited_domains, columns);
+  const { page, pager, header, exportButton } = useSortable(d.cited_domains, columns);
   if (d.cited_domains.length === 0) return null;
   return (
     <div className="space-y-2">
@@ -243,7 +244,7 @@ function Domains({ d }: { d: AnswersData }) {
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500"><tr>{columns.map((c) => header(c))}</tr></thead>
           <tbody>
-            {sorted.map((r) => (
+            {page.map((r) => (
               <tr key={r.domain} className="border-t border-slate-100">
                 <td className={`px-3 py-1 ${r.is_brand ? "font-semibold" : ""}`}>{r.domain}</td>
                 <td className="px-2 text-xs text-slate-600">{r.is_brand ? "You" : r.competitor ?? "Other"}</td>
@@ -253,6 +254,7 @@ function Domains({ d }: { d: AnswersData }) {
           </tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }
@@ -266,7 +268,7 @@ function Runs({ d }: { d: AnswersData }) {
     { key: "rate", label: "Mention rate", value: (r) => r.mention_rate ?? -1, exportValue: (r) => pct(r.mention_rate), className: "px-2 text-right" },
     { key: "cost", label: "Cost", value: (r) => Number(r.cost_usd), className: "px-3 text-right" },
   ], []);
-  const { sorted, header, exportButton } = useSortable(d.runs, columns);
+  const { page, pager, header, exportButton } = useSortable(d.runs, columns);
   if (d.runs.length === 0) return null;
   return (
     <div className="space-y-2">
@@ -278,7 +280,7 @@ function Runs({ d }: { d: AnswersData }) {
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr>{columns.map((c) => header(c))}</tr></thead>
           <tbody>
-            {sorted.map((r) => (
+            {page.map((r) => (
               <tr key={r.id} className="border-t border-slate-100" title={r.message ?? undefined}>
                 <td className="px-3 py-1">{new Date(r.started_at).toLocaleString()}</td>
                 <td className="px-2 text-xs">{r.trigger === "schedule" ? "Weekly" : "Run now"}</td>
@@ -291,6 +293,7 @@ function Runs({ d }: { d: AnswersData }) {
           </tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }

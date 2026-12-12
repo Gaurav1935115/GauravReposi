@@ -68,7 +68,7 @@ function EvidenceTable({ columns, rows }: { columns: string[]; rows: EvidenceRow
       return typeof v === "number" || typeof v === "string" ? v : null;
     },
   }));
-  const { sorted, header, exportButton } = useSortable(rows, cols);
+  const { page, pager, header, exportButton } = useSortable(rows, cols);
   return (
     <>
     <div className="flex justify-end">{exportButton(`evidence ${columns.join(" ")}`.slice(0, 60))}</div>
@@ -77,13 +77,14 @@ function EvidenceTable({ columns, rows }: { columns: string[]; rows: EvidenceRow
         <tr>{cols.map((c) => header(c))}</tr>
       </thead>
       <tbody>
-        {sorted.map((row, i) => (
+        {page.map((row, i) => (
           <tr key={i} className="border-t border-slate-100">
             {columns.map((c) => <td key={c} className="pr-3">{row[c] === null || row[c] === undefined ? "—" : String(row[c])}</td>)}
           </tr>
         ))}
       </tbody>
     </table>
+    {pager}
     </>
   );
 }

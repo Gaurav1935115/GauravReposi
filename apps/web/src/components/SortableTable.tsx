@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode, type ThHTMLAttributes } from "react";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { nextSort, sortRows, type Dir, type Sort, type Value } from "@/lib/sort";
+import { nextSort, pageOf, sortRows, PAGE_SIZE, type Dir, type Sort, type Value } from "@/lib/sort";
 
 export type Column<T> = {
   key: string;
@@ -14,9 +14,21 @@ export type Column<T> = {
   exportValue?: (r: T) => Value; // value in exported files; default `value`
 };
 
-/** Sorting state for a table. `sorted` is the rows in the chosen order; `header` renders a <th>. */
-export function useSortable<T>(rows: T[], columns: Column<T>[], initial: Sort<string> = null) {
-  const [sort, setSort] = useState<Sort<string>>(initial);
+/** Sorting and paging state for a table. `sorted` is every row in the chosen order (exports use it);
+ * `page` is the rows to draw (50 at a time); `pager` renders the page controls (nothing for one page);
+ * `header` renders a <th>. A new sort or a new set of rows (search, filter) goes back to page 1. */
+export function useSortable<T>(rows: T[], columns: Column<T>[], initial: Sort<string> = null, pageSize: number = PAGE_SIZE) {
+  const [sort, setSortState] = useState<Sort<string>>(initial);
+  const [pageNo, setPageNo] = useState(0);
+  const [seen, setSeen] = useState(rows);
+  if (seen !== rows) {
+    setSeen(rows);
+    setPageNo(0);
+  }
+  const setSort = (f: (s: Sort<string>) => Sort<string>) => {
+    setSortState(f);
+    setPageNo(0);
+  };
   const sorted = useMemo(() => {
     const col = sort && columns.find((c) => c.key === sort.key);
     return col?.value && sort ? sortRows(rows, col.value, sort.dir) : rows;
@@ -53,5 +65,16 @@ export function useSortable<T>(rows: T[], columns: Column<T>[], initial: Sort<st
       <span aria-hidden>⤓</span> Export CSV
     </button>
   );
-  return { sorted, header, sort, exportCsv, exportButton };
+  const paged = pageOf(sorted, pageNo, pageSize);
+  const pager = paged.pages > 1 ? (
+    <div className="flex items-center justify-end gap-2 px-1 py-1.5 text-xs text-slate-600" role="navigation" aria-label="Table pages">
+      <span>{paged.label}</span>
+      <button type="button" onClick={() => setPageNo(0)} disabled={paged.page === 0} className="rounded border border-slate-300 bg-white px-2 py-0.5 hover:bg-slate-100 disabled:opacity-40" aria-label="First page">«</button>
+      <button type="button" onClick={() => setPageNo(paged.page - 1)} disabled={paged.page === 0} className="rounded border border-slate-300 bg-white px-2 py-0.5 hover:bg-slate-100 disabled:opacity-40">Previous</button>
+      <span>Page {paged.page + 1} of {paged.pages}</span>
+      <button type="button" onClick={() => setPageNo(paged.page + 1)} disabled={paged.page >= paged.pages - 1} className="rounded border border-slate-300 bg-white px-2 py-0.5 hover:bg-slate-100 disabled:opacity-40">Next</button>
+      <button type="button" onClick={() => setPageNo(paged.pages - 1)} disabled={paged.page >= paged.pages - 1} className="rounded border border-slate-300 bg-white px-2 py-0.5 hover:bg-slate-100 disabled:opacity-40" aria-label="Last page">»</button>
+    </div>
+  ) : null;
+  return { sorted, page: paged.items, pager, header, sort, exportCsv, exportButton };
 }

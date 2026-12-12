@@ -137,7 +137,7 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
     { key: "moved", label: "Moved", value: (s) => s.position_change, className: "pr-3 text-right" },
     ...(extra ? [{ key: "extra", label: extra.head, value: extra.value, className: "pl-3 pr-3" }] : []),
   ], [head, extra]);
-  const { sorted: shown, header, exportButton } = useSortable(filtered, columns);
+  const { sorted: shown, page, pager, header, exportButton } = useSortable(filtered, columns);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -154,7 +154,7 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
             <tr>{columns.map((c) => header(c))}</tr>
           </thead>
           <tbody>
-            {shown.map((s) => (
+            {page.map((s) => (
               <tr key={s.key} className="border-t border-slate-100">
                 <td className="max-w-xs truncate px-3 py-1.5" title={s.key}>{label(s)}</td>
                 <td className="text-right">{fmt(s.clicks, "count")}</td>
@@ -174,6 +174,7 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
           </tbody>
         </table>
       </div>
+      {pager}
     </div>
   );
 }
