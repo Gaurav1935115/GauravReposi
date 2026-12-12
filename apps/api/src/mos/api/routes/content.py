@@ -199,6 +199,37 @@ def _audit(db: AsyncSession, principal: Principal, request: Request, p: ContentP
     )
 
 
+async def start_piece(
+    db: AsyncSession,
+    principal: Principal,
+    request: Request,
+    brand_id: uuid.UUID,
+    keyword: str,
+    title: str = "",
+    notes: str = "",
+) -> ContentPiece:
+    """A new article for `keyword` with its brief queued (not committed). Callers check content.edit."""
+    keyword = " ".join(keyword.split())
+    p = ContentPiece(
+        brand_id=brand_id,
+        title=title.strip() or keyword[:1].upper() + keyword[1:],
+        target_keyword=keyword,
+        language="en",
+        notes=notes.strip() or None,
+        status="new",
+        revision=0,
+        ai_cost_usd=Decimal(0),
+        created_by=principal.user_id,
+        updated_by=principal.user_id,
+    )
+    db.add(p)
+    await db.flush()
+    _start(p, "brief")
+    db.add(snapshot(p, "created", principal.user_id))
+    _audit(db, principal, request, p, "create", after={"keyword": keyword, "status": p.status})
+    return p
+
+
 def _start(p: ContentPiece, job: Job) -> None:
     p.job, p.job_started_at, p.last_error = job, datetime.now(UTC), None
     enqueue("mos.worker.tasks.content_generate", str(p.id), job)
@@ -238,24 +269,7 @@ async def create_piece(
 ) -> PieceOut:
     """Creates the article and queues its brief."""
     require_brand_permission(principal, "content.edit", body.brand_id)
-    keyword = " ".join(body.target_keyword.split())
-    p = ContentPiece(
-        brand_id=body.brand_id,
-        title=body.title.strip() or keyword[:1].upper() + keyword[1:],
-        target_keyword=keyword,
-        language="en",
-        notes=body.notes.strip() or None,
-        status="new",
-        revision=0,
-        ai_cost_usd=Decimal(0),
-        created_by=principal.user_id,
-        updated_by=principal.user_id,
-    )
-    db.add(p)
-    await db.flush()
-    _start(p, "brief")
-    db.add(snapshot(p, "created", principal.user_id))
-    _audit(db, principal, request, p, "create", after={"keyword": keyword, "status": p.status})
+    p = await start_piece(db, principal, request, body.brand_id, body.target_keyword, body.title, body.notes)
     await db.commit()
     await db.refresh(p)
     return await _out(db, principal, p)

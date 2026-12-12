@@ -382,3 +382,27 @@ async def _competitors_weekly() -> dict[str, Any]:
                     app.send_task("mos.worker.tasks.competitors_run", args=[str(run.id)])
                     started.append(f"{b.slug}:{market}")
     return {"started": started}
+
+
+@app.task(name="mos.worker.tasks.opportunities_daily")
+def opportunities_daily() -> dict[str, Any]:
+    """Rebuild every active brand's opportunity queue from stored data (no paid API calls). Runs after
+    the Monday competitor, backlink and AI checks have usually finished."""
+    return asyncio.run(_opportunities_daily())
+
+
+async def _opportunities_daily() -> dict[str, Any]:
+    from sqlalchemy import select
+
+    from mos.db import SessionLocal
+    from mos.metrics.warehouse import get_mart_reader
+    from mos.models import Brand
+    from mos.opportunities.service import refresh
+
+    done: dict[str, Any] = {}
+    reader = get_mart_reader()
+    async with SessionLocal() as db:
+        for b in (await db.scalars(select(Brand).where(Brand.active))).all():
+            rec = await refresh(db, b, reader, "schedule", None)
+            done[b.slug] = {k: v.get("count") for k, v in (rec.sources or {}).items()}
+    return done

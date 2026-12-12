@@ -14,7 +14,7 @@ export const NAV: NavItem[] = [
   { href: "/creative", label: "Creative Studio", phase: 4 },
   { href: "/customers", label: "Customer Marketing", phase: 4 },
   { href: "/conversion", label: "Conversion Intelligence", phase: 1 }, // order reconciliation first
-  { href: "/opportunities", label: "Opportunities", phase: 3 },
+  { href: "/opportunities", label: "Opportunities", phase: 1 }, // organic growth queue first; paid sources later
   { href: "/workflows", label: "Automation Workflows", phase: 5 },
   { href: "/reports", label: "Reports", phase: 1 },
   { href: "/knowledge", label: "Knowledge Base", phase: 1 }, // product facts and approved entries first; search for AI in Phase 2

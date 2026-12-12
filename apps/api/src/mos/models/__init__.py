@@ -27,6 +27,7 @@ from mos.models.integrations import (
     WebhookEvent,
 )
 from mos.models.knowledge import KbEntry, KbEntryVersion
+from mos.models.opportunities import Opportunity, OpportunityRefresh
 from mos.models.tenancy import (
     AuditLog,
     Brand,
@@ -41,6 +42,8 @@ from mos.models.tenancy import (
 )
 
 __all__ = [
+    "Opportunity",
+    "OpportunityRefresh",
     "AiAnswer",
     "BacklinkAnchor",
     "BacklinkDomain",
