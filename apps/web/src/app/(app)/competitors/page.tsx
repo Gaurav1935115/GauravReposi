@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { delta, formatCompetitors, parseCompetitors } from "@/lib/backlinks";
 import {
   changes, parseWords, pct, whole, whoRanks,
-  type CompetitorRun, type Competitors, type KeywordRow, type Snapshot, type Suggestion,
+  type CompetitorRun, type Competitors, type KeywordRow, type MarketSettings, type Snapshot, type Suggestion,
 } from "@/lib/competitors";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import { useSession } from "@/lib/session";
@@ -317,69 +317,157 @@ function SuggestionsView({ d }: { d: Competitors }) {
 }
 
 function Settings({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
+  const [pick, setPick] = useState({ market: d.market_settings.market, lang: d.market_settings.language_code });
   return (
-    <div className="grid max-w-5xl gap-4 lg:grid-cols-2">
-      <MarketSettingsForm key={JSON.stringify(d.market_settings)} d={d} onSaved={onSaved} />
-      <BrandSettingsForm key={JSON.stringify(d.settings)} d={d} onSaved={onSaved} />
+    <div className="max-w-5xl space-y-4">
+      <MarketCard d={d} pick={pick} setPick={setPick} onSaved={onSaved} />
+      <TrackedTable d={d} onEdit={(t) => { setPick({ market: t.market, lang: t.language_code }); window.scrollTo({ top: 0, behavior: "smooth" }); }} onSaved={onSaved} />
+      <BudgetRow key={JSON.stringify(d.settings)} d={d} onSaved={onSaved} />
     </div>
   );
 }
 
 const CARD = "space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm";
 const INPUT = "mt-0.5 block w-full rounded border border-slate-300 px-2 py-1 text-slate-900";
+type Pick = { market: string; lang: string };
 
-/** One market's competitors, topic words and search language. */
-function MarketSettingsForm({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
-  const ms = d.market_settings;
-  const [comps, setComps] = useState(formatCompetitors(ms.competitors));
-  const [words, setWords] = useState(ms.topic_words.join(", "));
+/** One card: market, language, its competitors and its topic words; saving also starts tracking it. */
+function MarketCard({ d, pick, setPick, onSaved }: { d: Competitors; pick: Pick; setPick: (p: Pick) => void; onSaved: () => void }) {
+  const languages = d.countries.find((c) => c.market === pick.market)?.languages ?? [];
+  const key = languages[0]?.code === pick.lang ? pick.market : `${pick.market}|${pick.lang}`;
+  const tracked = d.settings.markets.includes(key);
+  const [loaded, setLoaded] = useState<MarketSettings | null>(null);
+  const [comps, setComps] = useState("");
+  const [words, setWords] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api<MarketSettings>(`/api/v1/competitors/markets?brand_id=${d.brand_id}&market=${encodeURIComponent(pick.market)}&language_code=${pick.lang}`)
+      .then((m) => { if (!live) return; setLoaded(m); setComps(formatCompetitors(m.competitors)); setWords(m.topic_words.join(", ")); })
+      .catch((e) => { if (live) setMsg(e instanceof ApiError ? e.message : "Could not load this market"); });
+    return () => { live = false; };
+  }, [d.brand_id, pick.market, pick.lang]);
   const parsed = parseCompetitors(comps);
-  const tracked = d.settings.markets.includes(ms.key);
+  const full = !tracked && d.settings.markets.length >= MAX_MARKETS;
   const save = async () => {
     setMsg(null);
+    setSaving(true);
     try {
       await api("/api/v1/competitors/markets", { method: "PUT", body: JSON.stringify({
-        brand_id: d.brand_id, market: ms.market, language_code: ms.language_code, competitors: parsed.competitors, topic_words: parseWords(words),
+        brand_id: d.brand_id, market: pick.market, language_code: pick.lang, competitors: parsed.competitors, topic_words: parseWords(words), track: true,
       }) });
-      setMsg(`Saved for ${ms.label}. Its next check uses these.`);
+      setMsg(tracked ? `Saved. The next check of ${loaded?.label ?? pick.market} uses these.` : `Saved and now tracking ${loaded?.label ?? pick.market}. Run it now from the bar above, or wait for Monday.`);
       onSaved();
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : "Could not save");
+    } finally {
+      setSaving(false);
     }
   };
+  const langName = languages.find((l) => l.code === pick.lang)?.name ?? pick.lang;
   return (
     <div className={CARD}>
       <div>
-        <h3 className="font-medium">This market: {ms.label}</h3>
-        <p className="text-xs text-slate-500">
-          Competitors and topic words for {ms.market} searched in {ms.language_name} only. Pick another market or language in the dropdown at the top to change its own.
-          {!ms.saved && " Nothing saved here yet: these are the starting suggestions."}
-        </p>
-        {!tracked && <p className="mt-1 text-xs text-amber-700">{ms.label} isn&apos;t checked now. Add it under All markets to check it again.</p>}
+        <h3 className="font-medium">Market settings</h3>
+        <p className="text-xs text-slate-500">Choose a market and language, then set who you compete with there and the words its keyword lists must contain. Each market and language keeps its own settings and history.</p>
       </div>
-      <label className="block text-xs text-slate-500">Competitors in {ms.label}, one per line: Name | domain (up to 8)
-        <textarea value={comps} onChange={(e) => setComps(e.target.value)} rows={8} className={`${INPUT} font-mono text-xs`} />
-      </label>
-      {parsed.errors.length > 0 && <ul className="text-xs text-red-700">{parsed.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-      <label className="block text-xs text-slate-500">Topic words: keyword lists keep only keywords containing one of these, so use words people search with in {ms.language_name} (comma separated)
-        <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} className={`${INPUT} text-sm`} />
-      </label>
-      <p className="text-xs text-slate-500">A check of {ms.label} makes {3 * parsed.competitors.length + 2} DataForSEO calls (about US$0.75 with 8 competitors).</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-xs text-slate-500">Market
+          <select value={pick.market} aria-label="Settings market" onChange={(e) => {
+            const m = e.target.value;
+            setPick({ market: m, lang: d.countries.find((c) => c.market === m)?.languages[0]?.code ?? "en" });
+          }} className={`${INPUT} text-sm`}>
+            {d.countries.map((c) => <option key={c.market} value={c.market}>{c.market}</option>)}
+          </select>
+        </label>
+        <label className="block text-xs text-slate-500">Language
+          <select value={pick.lang} aria-label="Settings language" onChange={(e) => setPick({ ...pick, lang: e.target.value })} disabled={languages.length < 2} className={`${INPUT} text-sm`}>
+            {languages.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+          </select>
+          {languages.length < 2 && <span className="mt-0.5 block">DataForSEO only offers {langName} for {pick.market}.</span>}
+        </label>
+      </div>
+      <p className="text-xs">
+        {tracked
+          ? <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-800">Tracked</span>
+          : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">Not tracked yet</span>}
+        {loaded && !loaded.saved && <span className="ml-2 text-slate-500">Nothing saved for {pick.market} in {langName} yet: these are starting suggestions.</span>}
+      </p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded border border-slate-200 p-3">
+          <label className="block text-xs font-medium text-slate-600">Competitors in {pick.market} ({langName})
+            <span className="block font-normal text-slate-500">One per line: Name | domain (up to 8)</span>
+            <textarea value={comps} onChange={(e) => setComps(e.target.value)} rows={9} className={`${INPUT} font-mono text-xs`} />
+          </label>
+          {parsed.errors.length > 0 && <ul className="mt-1 text-xs text-red-700">{parsed.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+        </div>
+        <div className="rounded border border-slate-200 p-3">
+          <label className="block text-xs font-medium text-slate-600">Keywords: topic words
+            <span className="block font-normal text-slate-500">Keyword lists keep only keywords containing one of these, so use words people search with in {langName} (comma separated)</span>
+            <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={7} className={`${INPUT} text-sm`} />
+          </label>
+        </div>
+      </div>
+      <p className="text-xs text-slate-500">A check makes {3 * parsed.competitors.length + 2} DataForSEO calls (about US$0.75 a week with 8 competitors).</p>
+      {full && <p className="text-xs text-amber-700">{MAX_MARKETS} markets are tracked already: stop tracking one below first.</p>}
       <div className="flex items-center gap-2">
-        <button type="button" className={BTN} onClick={save} disabled={parsed.errors.length > 0}>Save for {ms.label}</button>
+        <button type="button" className={PRIMARY} onClick={save} disabled={!loaded || saving || parsed.errors.length > 0 || full}>{saving ? "Saving…" : tracked ? "Save" : "Save and track"}</button>
         {msg && <span role="status" className="text-xs text-slate-600">{msg}</span>}
       </div>
     </div>
   );
 }
 
-/** Brand-wide: which markets are checked, the monthly budget and the weekly schedule. */
-function BrandSettingsForm({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
-  const [markets, setMarkets] = useState<string[]>(d.settings.markets);
-  const labelOf = (k: string) => d.locations.find((l) => l.key === k)?.label ?? k;
-  const remove = (m: string) => setMarkets((xs) => xs.filter((x) => x !== m));
-  const add = (m: string) => setMarkets((xs) => (m && !xs.includes(m) && xs.length < MAX_MARKETS ? [...xs, m] : xs));
+/** What is tracked now: one row per market and language. */
+function TrackedTable({ d, onEdit, onSaved }: { d: Competitors; onEdit: (t: MarketSettings) => void; onSaved: () => void }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const checked = (k: string) => d.markets.find((m) => m.name === k)?.checked_at ?? null;
+  const cols = useMemo((): Column<MarketSettings>[] => [
+    { key: "market", label: "Market", value: (t) => t.market, className: "px-3 py-1.5" },
+    { key: "lang", label: "Language", value: (t) => t.language_name, className: "px-2" },
+    { key: "comps", label: "Competitors", value: (t) => t.competitors.length, exportValue: (t) => t.competitors.map((c) => c.name).join(", "), className: "px-2" },
+    { key: "words", label: "Topic words", value: (t) => t.topic_words.length, exportValue: (t) => t.topic_words.join(", "), className: "px-2" },
+    { key: "checked", label: "Last checked", value: (t) => checked(t.key), className: "px-2" },
+    { key: "actions", label: "Actions", value: () => null, className: "px-3" },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [d.markets]);
+  const stop = async (key: string) => {
+    setMsg(null);
+    try {
+      await api("/api/v1/competitors/settings", { method: "PUT", body: JSON.stringify({
+        brand_id: d.brand_id, markets: d.settings.markets.filter((m) => m !== key), monthly_budget_usd: d.settings.monthly_budget_usd, weekly: d.settings.weekly,
+      }) });
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : "Could not update");
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <h3 className="text-sm font-medium">Tracking now ({d.tracked_settings.length} of {MAX_MARKETS})</h3>
+      <Table rows={d.tracked_settings} columns={cols} exportName={`${d.name} tracked markets`} empty="Nothing tracked yet."
+        render={(t) => (
+          <tr key={t.key} className="border-t border-slate-100 align-top">
+            <td className="px-3 py-1.5">{t.market}</td>
+            <td className="px-2">{t.language_name}</td>
+            <td className="px-2 text-xs">{t.competitors.map((c) => c.name).join(", ") || "–"}</td>
+            <td className="px-2 text-xs">{t.topic_words.join(", ") || "– (all keywords)"}</td>
+            <td className="px-2 text-xs text-slate-600">{checked(t.key) ? relativeTime(checked(t.key)!) : "not checked yet"}</td>
+            <td className="whitespace-nowrap px-3 text-xs">
+              <button type="button" onClick={() => onEdit(t)} className="text-blue-700 hover:underline">Edit</button>
+              {d.tracked_settings.length > 1 && <button type="button" onClick={() => stop(t.key)} className="ml-3 text-rose-700 hover:underline">Stop tracking</button>}
+            </td>
+          </tr>
+        )} />
+      <p className="text-xs text-slate-500">Stopping keeps the market&apos;s settings and earlier checks; adding it again picks them up.</p>
+      {msg && <p role="status" className="text-xs text-red-700">{msg}</p>}
+    </div>
+  );
+}
+
+/** Brand-wide: the monthly budget all markets share and the weekly schedule. */
+function BudgetRow({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
   const [budget, setBudget] = useState(String(Number(d.settings.monthly_budget_usd)));
   const [weekly, setWeekly] = useState(d.settings.weekly);
   const [msg, setMsg] = useState<string | null>(null);
@@ -387,46 +475,24 @@ function BrandSettingsForm({ d, onSaved }: { d: Competitors; onSaved: () => void
     setMsg(null);
     try {
       await api("/api/v1/competitors/settings", { method: "PUT", body: JSON.stringify({
-        brand_id: d.brand_id, markets, monthly_budget_usd: budget, weekly,
+        brand_id: d.brand_id, markets: d.settings.markets, monthly_budget_usd: budget, weekly,
       }) });
-      setMsg("Saved. A new market starts with suggested competitors: pick it at the top to set its own. Removed markets keep their earlier checks and settings.");
+      setMsg("Saved.");
       onSaved();
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : "Could not save");
     }
   };
+  const n = d.settings.markets.length;
   return (
-    <div className={CARD}>
-      <div>
-        <h3 className="font-medium">All markets</h3>
-        <p className="text-xs text-slate-500">Which Google markets {d.name} checks, and in which languages (up to {MAX_MARKETS} in all, each checked separately; Canada, Switzerland, India and the UAE can be added in more than one language), the budget they share and the weekly schedule.</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {markets.map((m) => (
-          <span key={m} className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-sm">
-            {labelOf(m)}
-            <button type="button" onClick={() => remove(m)} aria-label={`Remove ${labelOf(m)}`} className="text-slate-400 hover:text-rose-600">×</button>
-          </span>
-        ))}
-        {markets.length < MAX_MARKETS && (
-          <select value="" onChange={(e) => add(e.target.value)} aria-label="Add a market" className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900">
-            <option value="">+ Add a market…</option>
-            {d.locations.filter((l) => !markets.includes(l.key)).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
-          </select>
-        )}
-      </div>
-      {markets.length === 0 && <p className="text-xs text-red-700">Add at least one market.</p>}
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="text-xs text-slate-500">Monthly budget, all markets (US$)
-          <input type="number" min={0} max={500} value={budget} onChange={(e) => setBudget(e.target.value)} className="mt-0.5 block w-24 rounded border border-slate-300 px-2 py-1 text-sm text-slate-900" />
-        </label>
-        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /> Check every Monday</label>
-      </div>
-      <p className="text-xs text-slate-500">About US$0.75 per market per week with 8 competitors, so {markets.length} {markets.length === 1 ? "market costs" : "markets cost"} up to about US${(0.75 * markets.length).toFixed(2)} a week.</p>
-      <div className="flex items-center gap-2">
-        <button type="button" className={BTN} onClick={save} disabled={markets.length === 0}>Save</button>
-        {msg && <span role="status" className="text-xs text-slate-600">{msg}</span>}
-      </div>
+    <div className="flex flex-wrap items-end gap-4 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+      <label className="text-xs text-slate-500">Monthly budget, all markets (US$)
+        <input type="number" min={0} max={500} value={budget} onChange={(e) => setBudget(e.target.value)} className="mt-0.5 block w-24 rounded border border-slate-300 px-2 py-1 text-sm text-slate-900" />
+      </label>
+      <label className="inline-flex items-center gap-1"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /> Check every Monday</label>
+      <button type="button" className={BTN} onClick={save}>Save</button>
+      <span className="text-xs text-slate-500">{n} tracked {n === 1 ? "market costs" : "markets cost"} up to about US${(0.75 * n).toFixed(2)} a week.</span>
+      {msg && <span role="status" className="text-xs text-slate-600">{msg}</span>}
     </div>
   );
 }

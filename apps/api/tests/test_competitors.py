@@ -307,6 +307,29 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     one = {"brand_id": et, "location_name": "Switzerland|it"}
     assert o.post("/api/v1/competitors/runs", headers=csrf(o), json=one).status_code == 422
 
+    # The settings form: load any market and language, and "Save and track" adds it to the list.
+    g = o.get(f"/api/v1/competitors/markets?brand_id={et}&market=Canada&language_code=fr").json()
+    assert g["key"] == "Canada|fr" and not g["saved"] and g["competitors"]
+    assert (
+        o.get(f"/api/v1/competitors/markets?brand_id={et}&market=Spain&language_code=en").status_code == 422
+    )
+    put_market(o, et, "Canada", [{"name": "Airalo", "domain": "airalo.com"}], ["carte sim"], "fr")
+    a = o.get(f"/api/v1/competitors?brand_id={et}").json()
+    assert a["settings"]["markets"][-1] == "Canada|fr"
+    assert [t["key"] for t in a["tracked_settings"]] == a["settings"]["markets"]
+    assert a["tracked_settings"][-1]["topic_words"] == ["carte sim"]
+    assert {"code": "fr", "name": "French"} in next(c for c in a["countries"] if c["market"] == "Canada")[
+        "languages"
+    ]
+    body = {"brand_id": et, "market": "Japan", "language_code": "ja", "competitors": [], "topic_words": [],
+            "track": False}  # fmt: skip
+    o.put("/api/v1/competitors/markets", headers=csrf(o), json=body)
+    assert "Japan" not in o.get(f"/api/v1/competitors?brand_id={et}").json()["settings"]["markets"]
+    ten = ["United States", "United Kingdom", "India", "Australia", "Ireland", "Germany", "France", "Spain",
+           "Italy", "Japan"]  # fmt: skip
+    o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"markets": ten})
+    assert put_market(o, et, "Brazil", [], [], "pt").status_code == 422  # 10 already tracked
+
 
 def _any_location(fn: Any) -> Any:
     async def call(endpoint: str, task: dict[str, Any]) -> dict[str, Any]:

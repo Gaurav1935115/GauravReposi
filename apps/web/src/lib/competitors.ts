@@ -89,6 +89,8 @@ export type Competitors = {
   running: boolean;
   month_spend_usd: string;
   can_manage: boolean;
+  countries: { market: string; languages: { code: string; name: string }[] }[];
+  tracked_settings: MarketSettings[];
   source: string;
   data_status: "cached" | "unavailable";
   note: string;

@@ -103,6 +103,17 @@ class MarketSettingsIn(BaseModel):
     language_code: str
     competitors: list[Competitor] = Field(default_factory=list, max_length=ca.MAX_COMPETITORS)
     topic_words: list[str] = Field(default_factory=list, max_length=ca.MAX_TOPIC_WORDS)
+    track: bool = True  # also add this market and language to the brand's tracked list
+
+
+class LanguageOut(BaseModel):
+    code: str
+    name: str
+
+
+class CountryOut(BaseModel):
+    market: str
+    languages: list[LanguageOut]  # DataForSEO Labs accepts these for the market, default first
 
 
 class SnapshotOut(BaseModel):
@@ -197,6 +208,8 @@ class CompetitorsOut(BaseModel):
     running: bool
     month_spend_usd: Decimal
     can_manage: bool
+    countries: list[CountryOut]
+    tracked_settings: list[MarketSettingsOut]  # one per tracked entry, in order
     source: str
     data_status: str
     note: str
@@ -447,6 +460,8 @@ async def competitors(
         runs=[_run_out(r, now) for r in runs],
         running=running(runs[0] if runs else None, now),
         month_spend_usd=await month_spend(db, b.id, now),
+        countries=_countries(),
+        tracked_settings=[_market_out(await market_settings(db, b, k)) for k in tracked],
         can_manage=principal.can("integrations.manage", b.id),
         source="dataforseo labs (live)",
         data_status="cached" if last else "unavailable",
@@ -460,6 +475,32 @@ async def competitors(
             "Nothing here contacts any site."
         ),
     )
+
+
+def _countries() -> list[CountryOut]:
+    return [
+        CountryOut(
+            market=m,
+            languages=[LanguageOut(code=x, name=ca.LANGUAGE_NAMES.get(x, x)) for x in ca.languages(m)],
+        )
+        for m in ca.LOCATIONS
+    ]
+
+
+@router.get("/markets", response_model=MarketSettingsOut)
+async def get_market(
+    brand_id: uuid.UUID,
+    market: str,
+    language_code: str | None = None,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> MarketSettingsOut:
+    """One market and language's settings (the defaults when nothing is saved), to fill the form."""
+    b = await _brand(db, principal, "dashboard.view", brand_id)
+    key = ca.target_key(market, language_code or ca.languages(market)[0])
+    if not ca.valid_target(key):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown market or language")
+    return _market_out(await market_settings(db, b, key))
 
 
 @router.put("/settings", response_model=SettingsOut)
@@ -549,6 +590,29 @@ async def put_market(
     )
     m.topic_words = ca.clean_words(body.topic_words)
     m.updated_by = principal.user_id
+    key = ca.target_key(body.market, body.language_code)
+    if body.track:
+        cfg = await db.scalar(select(CompetitorSettings).where(CompetitorSettings.brand_id == b.id))
+        if cfg is None:
+            d = await settings_for(db, b)
+            cfg = CompetitorSettings(
+                brand_id=b.id,
+                language_code="en",
+                competitors=d.competitors,
+                topic_words=d.topic_words,
+                markets=list(d.markets),
+                location_name=d.location_name,
+            )
+            db.add(cfg)
+        tracked = markets_of(cfg)
+        if key not in tracked:
+            if len(tracked) >= ca.MAX_MARKETS:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    f"Up to {ca.MAX_MARKETS} markets can be tracked; stop tracking one first",
+                )
+            cfg.markets = [*tracked, key]
+            cfg.location_name = ca.parse_target(cfg.markets[0])[0]
     audit.record(
         db,
         actor_type="user",
@@ -563,6 +627,7 @@ async def put_market(
             "language": m.language_code,
             "competitors": m.competitors,
             "topic_words": m.topic_words,
+            "tracked": body.track,
         },
         request_id=request.headers.get("X-Request-ID"),
     )
