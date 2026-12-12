@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { api, ApiError } from "@/lib/api";
+import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
+import {
+  filterAndSort, movementLabel, rankLabel, sparkPoints,
+  type BrandRanks, type Filter, type KeywordRank, type Rankings, type SortKey,
+} from "@/lib/rankings";
+import { useSession } from "@/lib/session";
+
+const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
+const FILTERS: [Filter, string][] = [["all", "All"], ["top_10", "Top 10"], ["moved", "Moved"], ["not_ranking", "Not ranking"]];
+
+function Spark({ k }: { k: KeywordRank }) {
+  const pts = sparkPoints(k.history, k.depth);
+  if (!pts) return <span className="text-slate-300">—</span>;
+  const title = k.history.map((p) => `${p.date}: ${p.rank === null ? `not in top ${k.depth}` : `#${p.rank}`}`).join("\n");
+  return (
+    <svg width="80" height="20" viewBox="-1 -1 82 22" role="img" aria-label="Position history">
+      <title>{title}</title>
+      <polyline points={pts} fill="none" stroke="#2563eb" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function Tile({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="text-xl font-semibold">{value}</p>
+    </div>
+  );
+}
+
+function BrandBlock({ b }: { b: BrandRanks }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<SortKey>("rank");
+  const [country, setCountry] = useState("all");
+  const [query, setQuery] = useState("");
+  const countries = useMemo(() => [...new Set(b.keywords.map((k) => k.country))].sort(), [b.keywords]);
+  const shown = filterAndSort(b.keywords, filter, sort, country, query);
+  const s = b.summary;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-medium">{b.name}</h2>
+        {b.domain && <span className="text-sm text-slate-500">{b.domain}</span>}
+        <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLE[b.data_status] ?? ""}`}
+          title={`Source: ${b.source}. Last check loaded ${b.fetched_at ? new Date(b.fetched_at).toLocaleString() : "never"}.`}>
+          {b.data_status}
+        </span>
+        {b.fetched_at && <span className="text-xs text-slate-500">last checked {relativeTime(b.fetched_at)}</span>}
+      </div>
+
+      {!b.tracking && b.keywords.length === 0 ? (
+        <p className="rounded border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-500">
+          Rank tracking isn&apos;t set up for {b.name}. Add it on <Link href="/integrations" className="underline">Integrations</Link> (Track keyword rankings).
+        </p>
+      ) : b.keywords.length === 0 ? (
+        <p className="rounded border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-500">
+          No ranking checks in the warehouse yet. The first daily check appears here within an hour of running.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
+            <Tile label="Keywords tracked" value={s.tracked} />
+            <Tile label="Top 3" value={s.top_3} />
+            <Tile label="Top 10" value={s.top_10} />
+            <Tile label="Not ranking" value={s.not_ranking} />
+            <Tile label="Moved up / new" value={s.up + s.new} />
+            <Tile label="Moved down / lost" value={s.down + s.lost} />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {FILTERS.map(([key, label]) => (
+              <button key={key} type="button" onClick={() => setFilter(key)}
+                className={`rounded border px-2 py-1 ${filter === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                {label}
+              </button>
+            ))}
+            <select value={country} onChange={(e) => setCountry(e.target.value)} className="rounded border border-slate-300 px-1 py-1" aria-label="Country">
+              <option value="all">All countries</option>
+              {countries.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="rounded border border-slate-300 px-1 py-1" aria-label="Sort">
+              <option value="rank">Sort: position</option>
+              <option value="change">Sort: biggest change</option>
+              <option value="keyword">Sort: keyword</option>
+            </select>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search keywords"
+              className="rounded border border-slate-300 px-2 py-1" aria-label="Search keywords" />
+            <span className="text-xs text-slate-500">{shown.length} of {b.keywords.length}</span>
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Keyword</th><th>Country</th><th>Position</th><th>Change</th>
+                  <th>Best</th><th>History</th><th>Ranking page</th><th className="pr-3">Top competitors</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((k) => {
+                  const m = movementLabel(k);
+                  return (
+                    <tr key={`${k.keyword}|${k.country}|${k.device}`} className="border-t border-slate-100 align-top">
+                      <td className="px-3 py-1.5">{k.keyword}{k.device === "mobile" && <span className="ml-1 text-xs text-slate-400">mobile</span>}</td>
+                      <td>{k.country}</td>
+                      <td className={k.rank === null ? "text-slate-400" : "font-medium"}>{rankLabel(k)}</td>
+                      <td className={TONE[m.tone]} title={k.previous_date ? `Compared with ${k.previous_date}` : undefined}>{m.text}</td>
+                      <td>{k.best_rank === null ? "—" : `#${k.best_rank}`}</td>
+                      <td><Spark k={k} /></td>
+                      <td className="max-w-xs truncate">
+                        {k.url ? <a href={k.url} target="_blank" rel="noreferrer noopener" className="text-blue-700 underline" title={k.url}>{k.url.replace(/^https?:\/\/(www\.)?/, "")}</a> : "—"}
+                      </td>
+                      <td className="max-w-sm pr-3 text-xs text-slate-600">{k.competitors.join(", ") || "—"}</td>
+                    </tr>
+                  );
+                })}
+                {shown.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-slate-500">No keywords match.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function SeoPage() {
+  const { me, brand } = useSession();
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState<Rankings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!me) return;
+    let cancelled = false;
+    const qs = new URLSearchParams({ days: String(days) });
+    if (brand) qs.set("brand_id", brand.id);
+    api<Rankings>(`/api/v1/rankings?${qs}`).then(
+      (d) => !cancelled && (setData(d), setError(null)),
+      (e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : "Could not load rankings"),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [me, brand, days]);
+
+  if (!me) return null;
+  return (
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold">SEO Intelligence: keyword rankings</h1>
+          {data && <p className="text-xs text-slate-400">{data.note}</p>}
+        </div>
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded border border-slate-300 px-2 py-1 text-sm" aria-label="History">
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+          <option value={90}>Last 90 days</option>
+        </select>
+      </div>
+      {error && <p role="status" className="text-sm text-red-700">{error}</p>}
+      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+    </section>
+  );
+}

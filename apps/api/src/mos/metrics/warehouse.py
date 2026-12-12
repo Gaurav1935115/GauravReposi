@@ -29,6 +29,10 @@ class MartReader(Protocol):
         """One row per Shopify product over the window: GA4 product views, Shopify orders and units."""
         ...
 
+    def keyword_ranks(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        """One row per DataForSEO check (brand x day x keyword x country x device) over the window."""
+        ...
+
 
 class EmptyMartReader:
     """No warehouse configured (dev/test): every KPI is unavailable, never invented."""
@@ -45,6 +49,9 @@ class EmptyMartReader:
     def product_traffic(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
         return []
 
+    def keyword_ranks(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        return []
+
 
 class StaticMartReader:
     """Tests: serves the rows it was given, filtered like the real query."""
@@ -55,11 +62,13 @@ class StaticMartReader:
         queries: dict[str, list[dict[str, Any]]] | None = None,
         terms: dict[str, list[dict[str, Any]]] | None = None,
         products: dict[str, list[dict[str, Any]]] | None = None,
+        ranks: dict[str, list[dict[str, Any]]] | None = None,
     ) -> None:
         self.rows = rows
         self.queries = queries or {}
         self.terms = terms or {}
         self.products = products or {}
+        self.ranks = ranks or {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return [r for r in self.rows if r["brand"] in brands and start <= r["date"] <= end]
@@ -72,6 +81,9 @@ class StaticMartReader:
 
     def product_traffic(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
         return self.products.get(brand, [])
+
+    def keyword_ranks(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        return [r for r in self.ranks.get(brand, []) if start <= r["date"] <= end]
 
 
 class BigQueryMartReader:  # pragma: no cover - exercised in staging against a real project
@@ -86,6 +98,7 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         self.queries_table = f"`{project}.mos_stg.stg_search_console__page_query_daily`"
         self.terms_table = f"`{project}.mos_stg.stg_google_ads__search_term_daily`"
         self.products_table = f"`{project}.mos_marts.product_daily`"
+        self.ranks_table = f"`{project}.mos_stg.stg_dataforseo__serp_rank_daily`"
         self._cache: dict[tuple[tuple[str, ...], date, date], tuple[float, list[dict[str, Any]]]] = {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
@@ -160,6 +173,15 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
             from {self.products_table}
             where brand = @brand and date between @start and @end
             group by product_id
+        """  # noqa: S608  # nosec B608
+        return self._brand_window(sql, brand, start, end)
+
+    def keyword_ranks(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        sql = f"""
+            select date, keyword, country, device, target_domain, depth, rank_group, url, top_domains,
+              _fetched_at as fetched_at
+            from {self.ranks_table}
+            where brand = @brand and date between @start and @end
         """  # noqa: S608  # nosec B608
         return self._brand_window(sql, brand, start, end)
 

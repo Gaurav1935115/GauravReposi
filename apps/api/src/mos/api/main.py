@@ -6,7 +6,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import RequestResponseEndpoint
 
 from mos import __version__
-from mos.api.routes import actions, admin, auth, dashboard, health, integrations, me, system, webhooks
+from mos.api.routes import (
+    actions,
+    admin,
+    auth,
+    dashboard,
+    health,
+    integrations,
+    me,
+    rankings,
+    system,
+    webhooks,
+)
 from mos.config import get_settings
 
 
@@ -43,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(webhooks.router)
     app.include_router(dashboard.router)
     app.include_router(actions.router)
+    app.include_router(rankings.router)
     logging.getLogger(__name__).info("api started env=%s", settings.env)
     return app
 

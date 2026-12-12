@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (keyword rankings page)
+- SEO Intelligence page (`/seo`, now in the sidebar): per brand, each tracked keyword's latest Google position, change since the previous check (up, down, new in results, dropped out), best position, position history, the ranking page and the top five competing domains. Summary tiles (top 3, top 10, not ranking, moved), filters by position, movement and country, sorting and search. Data status (live, cached, unavailable) and source shown; nothing is filled in for keywords not in the checked results.
+- `GET /api/v1/rankings?days=&brand_id=` reads `mos_stg.stg_dataforseo__serp_rank_daily`; movement and summary are computed in `mos.metrics.rankings` (unit-tested).
 ### Added (sync progress)
 - Integrations page: a running sync shows a progress bar on its card ("12 of 56 keywords checked" for rank tracking; a moving bar for connectors that don't report counts) and the page refreshes every 5 s while it runs. Refresh now and Import history are disabled while a sync is queued or running, and the API refuses a second one with 409.
 - `sync_runs.progress_done` / `progress_total` (migration 0005); connectors report progress through `BaseConnector.report_progress`. Sync history shows a running run as RUNNING (it showed DEGRADED).

@@ -5,7 +5,7 @@ export const NAV: NavItem[] = [
   { href: "/", label: "Executive Dashboard", phase: 1 },
   { href: "/actions", label: "Action Centre", phase: 1 },
   { href: "/performance", label: "Performance Marketing", phase: 3 },
-  { href: "/seo", label: "SEO Intelligence", phase: 2 },
+  { href: "/seo", label: "SEO Intelligence", phase: 1 }, // keyword rankings first; the rest in Phase 2
   { href: "/ai-visibility", label: "AI Visibility", phase: 3 },
   { href: "/content", label: "Content Studio", phase: 2 },
   { href: "/backlinks", label: "Backlink Intelligence", phase: 3 },
