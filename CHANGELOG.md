@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Changed (Shopify history import readiness)
+- `stg_shopify__orders` is now an incremental table (merge by brand and order, partitioned by order month): each hourly dbt run reads only raw partitions ingested since the last run, so importing the full order history (~960k ETravelSim orders since Dec 2020) doesn't make every run rescan all payloads. An older copy of an order never overwrites a newer one.
+- Line items are kept as a compact `line_items` column on the orders table; `stg_shopify__order_lines` is now a view over it and no longer reads raw payloads (same rows and units, checked on staging data).
 ### Added (Order reconciliation)
 - **Conversion Intelligence** page is now live (phase 1), per brand: Shopify orders vs GA4 purchases vs Google Ads conversions, 7, 28 or 90 days. Sub-tabs: Overview, Shopify sales channels, GA4 channels.
   - GA4 purchases are matched to Shopify orders by order id (GA4 transaction_id = Shopify order id), so "tracked" means GA4 recorded that exact order. Tiles: orders, revenue, GA4 purchases, GA4 revenue, share tracked, orders GA4 missed, GA4 purchases not in Shopify, Ads conversions and value, Ads conversions per GA4 paid purchase.
