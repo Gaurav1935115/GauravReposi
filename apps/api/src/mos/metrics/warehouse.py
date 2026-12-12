@@ -109,8 +109,9 @@ ADS_SQL: dict[str, str] = {
                 from $rsa as a
                 left join (
                   select ad_group_id, ad_id, $sums, $value
+                  -- no brand filter: an ad's brand follows its landing page (stg_google_ads__ads), not its account
                   from $ad_daily
-                  where brand = @brand and date between @prev_start and @end
+                  where date between @prev_start and @end
                   group by ad_group_id, ad_id
                 ) as s using (ad_group_id, ad_id)
                 where a.brand = @brand
