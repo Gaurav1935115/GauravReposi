@@ -2,6 +2,11 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Search Console on the SEO page)
+- SEO Intelligence now has two tabs, Search Console (new) and Keyword rankings. Search Console has sub-tabs (Overview, Opportunities, Top queries, Top pages, Countries & devices) and shows, per brand: clicks, impressions, click-through rate and average position against the previous period of the same length; a daily trend for one measure at a time with hover values; opportunities (queries at average positions 4–20 with enough impressions); top queries and top pages with clicks, change, CTR, position and positions moved; countries and devices. 7, 28, 90 or 180 days.
+- The period ends on the newest *complete* Search Console day (one fetched after the day ended in Pacific time), so a partly loaded latest day never looks like a drop.
+- `GET /api/v1/search-console?days=&brand_id=`; arithmetic in `mos.metrics.search_console` (unit-tested). Totals come from `brand_daily`; query and page tables come from Google's top rows and are labelled as such.
+- Warehouse: new mart `mos_marts.search_page_query_daily` (partitioned by date, clustered by brand and query) so the page and the Action Centre's low-CTR rule no longer re-parse the raw JSON (about 600 MB per read before).
 ### Changed (Connect with Google as the default)
 - The Search Console form now leads with Connect with Google; adding a property with the service account moved under "Other ways to connect". Each Search Console card has a "Reconnect Google" button (highlighted when the connection is in error), which signs in again and replaces the stored token, for example after access was revoked or to switch to a shared account. Decision D15: future Google API connectors use the same sign-in.
 - Search Console syncs report progress as days loaded ("96 of 486 days loaded"); the first sync loads about 16 months, one day at a time.

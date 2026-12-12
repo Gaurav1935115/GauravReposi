@@ -9,6 +9,7 @@ import {
   type BrandRanks, type Filter, type KeywordRank, type Rankings, type SortKey,
 } from "@/lib/rankings";
 import { useSession } from "@/lib/session";
+import { SearchConsoleTab } from "./SearchConsoleTab";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const FILTERS: [Filter, string][] = [["all", "All"], ["top_10", "Top 10"], ["moved", "Moved"], ["not_ranking", "Not ranking"]];
@@ -131,7 +132,7 @@ function BrandBlock({ b }: { b: BrandRanks }) {
   );
 }
 
-export default function SeoPage() {
+function RankingsTab() {
   const { me, brand } = useSession();
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Rankings | null>(null);
@@ -151,14 +152,10 @@ export default function SeoPage() {
     };
   }, [me, brand, days]);
 
-  if (!me) return null;
   return (
-    <section className="space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-semibold">SEO Intelligence: keyword rankings</h1>
-          {data && <p className="text-xs text-slate-400">{data.note}</p>}
-        </div>
+        {data ? <p className="text-xs text-slate-400">{data.note}</p> : <span />}
         <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded border border-slate-300 px-2 py-1 text-sm" aria-label="History">
           <option value={7}>Last 7 days</option>
           <option value={30}>Last 30 days</option>
@@ -167,6 +164,28 @@ export default function SeoPage() {
       </div>
       {error && <p role="status" className="text-sm text-red-700">{error}</p>}
       {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+    </div>
+  );
+}
+
+const TABS = [["search", "Search Console"], ["rankings", "Keyword rankings"]] as const;
+
+export default function SeoPage() {
+  const { me } = useSession();
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("search");
+  if (!me) return null;
+  return (
+    <section className="space-y-4">
+      <h1 className="text-2xl font-semibold">SEO Intelligence</h1>
+      <div role="tablist" className="flex gap-1 border-b border-slate-200 text-sm">
+        {TABS.map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`-mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "search" ? <SearchConsoleTab /> : <RankingsTab />}
     </section>
   );
 }
