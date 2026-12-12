@@ -145,7 +145,12 @@ def competitor_keywords(
         else:
             best = r.get("best_position") or (comps[0].get("position") if comps else None)
             est = max(0.0, vol * (ctr(best) - ctr(ours)))
-            action = f"You rank #{ours}; {names} above you. Strengthen the page."
+            page = r.get("our_url")
+            action = (
+                f"You rank #{ours}"
+                + (f" with {page}" if page else "")
+                + f"; {names} above you. Strengthen it."
+            )
         out.append(
             Candidate(
                 kind="competitor_gap",
