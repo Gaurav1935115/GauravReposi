@@ -2,6 +2,13 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Order reconciliation)
+- **Conversion Intelligence** page is now live (phase 1), per brand: Shopify orders vs GA4 purchases vs Google Ads conversions, 7, 28 or 90 days. Sub-tabs: Overview, Shopify sales channels, GA4 channels.
+  - GA4 purchases are matched to Shopify orders by order id (GA4 transaction_id = Shopify order id), so "tracked" means GA4 recorded that exact order. Tiles: orders, revenue, GA4 purchases, GA4 revenue, share tracked, orders GA4 missed, GA4 purchases not in Shopify, Ads conversions and value, Ads conversions per GA4 paid purchase.
+  - Three-line daily chart (orders or revenue) with a pointer tooltip; "Online store tracking" and "Sales GA4 cannot see" cards; sales-channel and GA4-channel tables with sort, search and Export CSV.
+  - Ads totals are shown only when Ads data covers every day of the period; the period ends on the newest day Shopify, GA4 and (if within 3 days) Ads have all loaded. Previous-period comparison only when Shopify history covers it.
+- dbt models `stg_ga4__purchases` (one row per GA4 transaction) and mart `order_reconciliation_daily` (matched / shopify_only / ga4_only per day, sales channel and GA4 channel).
+- `GET /api/v1/reconciliation?days=&brand_id=`; arithmetic in `mos.metrics.reconciliation` (unit-tested). Read-only.
 ### Added (Website analytics)
 - New **Website Analytics** page (sidebar, after Performance Marketing), per brand, from the GA4 BigQuery export. Sub-tabs: Overview, Channels, Source / medium, Campaigns, Landing pages, Devices, Countries.
   - Overview: sessions, users, new users, engagement rate, average engagement time, purchases, conversion rate, GA4 revenue and revenue per session against the previous period; daily chart (sessions, users, purchases, revenue) with the previous period dotted and a tooltip at the pointer; shopping funnel (viewed product, added to cart, began checkout, purchased) with the previous period marked; top channels and landing pages.

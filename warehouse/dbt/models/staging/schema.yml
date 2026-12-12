@@ -63,6 +63,12 @@ models:
       - name: session_key
         data_tests: [not_null]
 
+  - name: stg_ga4__purchases
+    description: One row per GA4 purchase transaction (Shopify order id) per day, with channel and revenue.
+    columns:
+      - name: transaction_id
+        data_tests: [not_null]
+
   - name: stg_fx__ecb_rates
     description: One ECB reference rate per date and currency (units per 1 EUR).
     columns:

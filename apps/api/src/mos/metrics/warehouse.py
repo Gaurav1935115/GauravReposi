@@ -169,6 +169,49 @@ GA4_SQL: dict[str, str] = {
     },
 }
 GA4_VIEWS = tuple(GA4_SQL)
+_RECON_CUR = "date >= @start"
+RECON_SQL: dict[str, str] = {
+    "daily": """
+                select date,
+                  sum(if(status != 'ga4_only', orders, 0)) as shopify_orders,
+                  sum(if(status != 'ga4_only', shopify_revenue, 0)) as shopify_revenue,
+                  sum(if(status != 'ga4_only', orders_unconverted, 0)) as orders_unconverted,
+                  sum(if(status = 'matched', orders, 0)) as matched_orders,
+                  sum(if(status = 'matched', shopify_revenue, 0)) as matched_revenue,
+                  sum(if(status != 'shopify_only', orders, 0)) as ga4_purchases,
+                  sum(if(status = 'ga4_only', orders, 0)) as ga4_only,
+                  sum(ga4_revenue) as ga4_revenue,
+                  max(shopify_fetched_at) as shopify_fetched_at, max(ga4_fetched_at) as ga4_fetched_at
+                from $recon
+                where brand = @brand and date between @prev_start and @end group by date""",
+    "sales_channels": """
+                select sales_channel as key,
+                  sum(if($cur and status != 'ga4_only', orders, 0)) as orders,
+                  sum(if($cur, shopify_revenue, 0)) as revenue,
+                  sum(if($cur and status = 'matched', orders, 0)) as matched,
+                  sum(if($cur and status = 'ga4_only', orders, 0)) as ga4_only,
+                  sum(if(not $cur and status != 'ga4_only', orders, 0)) as prev_orders,
+                  sum(if(not $cur and status = 'matched', orders, 0)) as prev_matched
+                from $recon
+                where brand = @brand and date between @prev_start and @end
+                group by key order by orders desc, ga4_only desc""",
+    "ga4_channels": """
+                select coalesce(ga4_channel, '(not set)') as key,
+                  sum(if($cur, orders, 0)) as purchases,
+                  sum(if($cur and status = 'matched', orders, 0)) as matched,
+                  sum(if($cur and status = 'matched', shopify_revenue, 0)) as shopify_revenue,
+                  sum(if($cur, ga4_revenue, 0)) as ga4_revenue,
+                  sum(if(not $cur, orders, 0)) as prev_purchases
+                from $recon
+                where brand = @brand and date between @prev_start and @end and status != 'shopify_only'
+                group by key order by purchases desc""",
+    "ads": """
+                select date, ad_currency, ad_cost, ad_conversions, ad_conversions_value, ads_fetched_at
+                from $brand_daily
+                where brand = @brand and date between @prev_start and @end and ad_conversions is not null""",
+}
+RECON_SQL = {k: v.replace("$cur", _RECON_CUR) for k, v in RECON_SQL.items()}
+RECON_VIEWS = tuple(RECON_SQL)
 CACHE_SECONDS = 300  # marts rebuild hourly; 5 minutes keeps dashboards cheap without going stale
 
 
@@ -224,6 +267,13 @@ class MartReader(Protocol):
         page, device or country, each with the previous period [prev_start, start) alongside."""
         ...
 
+    def reconciliation(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        """Shopify orders vs GA4 purchases vs Google Ads conversions for one view (see RECON_VIEWS):
+        daily totals, Shopify sales channels, GA4 channels, or daily Ads conversions."""
+        ...
+
 
 class EmptyMartReader:
     """No warehouse configured (dev/test): every KPI is unavailable, never invented."""
@@ -263,6 +313,11 @@ class EmptyMartReader:
     ) -> list[dict[str, Any]]:
         return []
 
+    def reconciliation(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return []
+
 
 class StaticMartReader:
     """Tests: serves the rows it was given, filtered like the real query."""
@@ -278,6 +333,7 @@ class StaticMartReader:
         merchant: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
         ads: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
         web: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+        recon: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
     ) -> None:
         self.rows = rows
         self.queries = queries or {}
@@ -288,6 +344,7 @@ class StaticMartReader:
         self.merchant = merchant or {}
         self.ads = ads or {}
         self.web = web or {}
+        self.recon = recon or {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return [r for r in self.rows if r["brand"] in brands and start <= r["date"] <= end]
@@ -324,6 +381,11 @@ class StaticMartReader:
     ) -> list[dict[str, Any]]:
         return self.web.get((brand, kind), [])
 
+    def reconciliation(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return self.recon.get((brand, kind), [])
+
 
 class BigQueryMartReader:  # pragma: no cover - exercised in staging against a real project
     def __init__(self, project: str, location: str) -> None:
@@ -349,6 +411,10 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
             "keywords": f"`{project}.mos_stg.stg_google_ads__keyword_daily`",
         }
         self.ga4_tables = {"sessions": f"`{project}.mos_stg.stg_ga4__sessions`"}
+        self.recon_tables = {
+            "recon": f"`{project}.mos_marts.order_reconciliation_daily`",
+            "brand_daily": self.table,
+        }
         self.products_table = f"`{project}.mos_marts.product_daily`"
         self.ranks_table = f"`{project}.mos_stg.stg_dataforseo__serp_rank_daily`"
         self._cache: dict[tuple[tuple[str, ...], date, date], tuple[float, list[dict[str, Any]]]] = {}
@@ -520,6 +586,13 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         if kind not in GA4_VIEWS:
             raise ValueError(f"unknown view {kind!r}")
         return self._view("ga4", GA4_SQL[kind], self.ga4_tables, brand, kind, start, end, prev_start)
+
+    def reconciliation(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        if kind not in RECON_VIEWS:
+            raise ValueError(f"unknown view {kind!r}")
+        return self._view("recon", RECON_SQL[kind], self.recon_tables, brand, kind, start, end, prev_start)
 
     def _view(
         self,
