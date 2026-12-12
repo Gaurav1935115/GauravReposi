@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed (rank tracking: Google redirect links)
+- Google now links search results through `google.com/goto` redirects, which DataForSEO's live mode leaves unresolved unless asked, so the first check (12 Dec) saw only "google.com" and recorded every keyword as not ranking. Checks now ask DataForSEO to resolve them (`resolve_goto_urls`, no extra charge, slower), run 8 at a time to stay fast, and a check that still has unresolved links where the domain wasn't found is rejected as "ranking unknown" instead of being stored as not ranking. The warehouse model drops the 12 Dec checks affected.
 ### Added (keyword rankings page)
 - SEO Intelligence page (`/seo`, now in the sidebar): per brand, each tracked keyword's latest Google position, change since the previous check (up, down, new in results, dropped out), best position, position history, the ranking page and the top five competing domains. Summary tiles (top 3, top 10, not ranking, moved), filters by position, movement and country, sorting and search. Data status (live, cached, unavailable) and source shown; nothing is filled in for keywords not in the checked results.
 - `GET /api/v1/rankings?days=&brand_id=` reads `mos_stg.stg_dataforseo__serp_rank_daily`; movement and summary are computed in `mos.metrics.rankings` (unit-tested).

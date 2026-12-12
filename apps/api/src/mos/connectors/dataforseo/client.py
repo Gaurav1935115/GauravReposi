@@ -52,7 +52,7 @@ class DataForSEOClient:
 
     async def _post(self, path: str, body: list[dict[str, Any]]) -> dict[str, Any]:
         async with httpx.AsyncClient(
-            base_url=API, auth=self._auth, transport=self._transport, timeout=120
+            base_url=API, auth=self._auth, transport=self._transport, timeout=300
         ) as http:
             for attempt in range(self.max_retries + 1):
                 resp = await http.post(path, json=body)
@@ -88,6 +88,9 @@ class DataForSEOClient:
             "depth": depth,
             # Defaults to true from 21 Dec 2026 and adds a page's charge; we don't need it.
             "resolve_poisoned_results": False,
+            # Google now links results through google.com/goto redirects. Live mode leaves them unresolved
+            # unless asked (free, but adds up to 40 s; DataForSEO caps a task at 260 s).
+            "resolve_goto_urls": True,
         }
         data = await self._post(SERP_PATH, [task])
         tasks = data.get("tasks") or []
