@@ -1,0 +1,57 @@
+export type Recommendation = {
+  id: string;
+  brand_id: string;
+  rule_key: string;
+  title: string;
+  summary: string;
+  explanation: string | null;
+  evidence: Record<string, unknown>;
+  risk: "low" | "medium" | "high";
+  priority: number;
+  status: "open" | "approved" | "rejected" | "done" | "expired";
+  period_start: string;
+  period_end: string;
+  owner_user_id: string | null;
+  owner_email: string | null;
+  decided_by_email: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  created_at: string;
+  updated_at: string;
+  can_decide: boolean;
+};
+
+export type Comment = { id: string; user_email: string; body: string; created_at: string };
+
+export const STATUS_TABS = ["open", "approved", "done", "rejected", "expired", "all"] as const;
+export type StatusTab = (typeof STATUS_TABS)[number];
+
+export const RULE_LABELS: Record<string, string> = {
+  roas_drop: "ROAS drop",
+  tracking_discrepancy: "Tracking discrepancy",
+  low_ctr_queries: "Low-CTR search queries",
+};
+
+/** Which buttons a recommendation offers; the API enforces the same rules. */
+export function availableDecisions(r: Pick<Recommendation, "status" | "can_decide" | "owner_user_id">, userId: string | null) {
+  const out: Array<"approve" | "reject" | "done" | "reopen"> = [];
+  if (r.status === "open" && r.can_decide) out.push("approve", "reject");
+  if (r.status === "approved" && (r.can_decide || (userId !== null && r.owner_user_id === userId))) out.push("done");
+  if (["approved", "rejected", "expired"].includes(r.status) && r.can_decide) out.push("reopen");
+  return out;
+}
+
+/** Flatten evidence into label/value rows for display; nested lists stay as tables elsewhere. */
+export function evidenceRows(evidence: Record<string, unknown>): Array<[string, string]> {
+  const rows: Array<[string, string]> = [];
+  const walk = (obj: Record<string, unknown>, prefix: string) => {
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === "sources" || k === "queries") continue;
+      const key = prefix ? `${prefix} ${k}` : k;
+      if (v !== null && typeof v === "object" && !Array.isArray(v)) walk(v as Record<string, unknown>, key);
+      else rows.push([key.replaceAll("_", " "), Array.isArray(v) ? v.join(", ") : String(v)]);
+    }
+  };
+  walk(evidence, "");
+  return rows;
+}

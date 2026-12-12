@@ -2,6 +2,12 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Sprint 5, part 1: Action Centre)
+- `recommendations` and `recommendation_comments` tables (Alembic 0004).
+- Deterministic rules (`mos.recommendations.rules`): **ROAS drop** (≥20% week on week, both weeks fully covered, minimum weekly spend), **tracking discrepancy** (Ads conversions = 0 on ≥2 days with spend and orders; or Ads conversions > 110% of Shopify orders), **low-CTR queries** (Search Console, page one, ≥1,000 impressions, CTR < 1%). Periods with missing days are skipped, never estimated. Evidence stores the numbers, thresholds, sources and load times.
+- Daily Celery task at 07:45 IST runs the rules for every active brand. Re-runs update open items, never touch decided ones, and expire open items not seen for 7 days. Creations are audited.
+- `/api/v1/actions`: list by brand and status, approve / reject / mark done / reopen (low and medium risk need `actions.approve.standard`, high risk `actions.approve.high_risk`; the owner may mark done), assign owner, comments. Every change is audited; brands a user can't see return 404.
+- Action Centre page: status tabs, risk badges, evidence tables with sources, decisions with notes, assign to me, comments. Approving records a decision only; nothing external changes.
 ### Fixed (history import)
 - Import history now starts at midnight in the brand's reporting timezone (IST), not midnight UTC. A 1 November start left out orders from 00:00–05:30 IST on 1 November (107 ETravelSim orders).
 ### Added (Search Console)

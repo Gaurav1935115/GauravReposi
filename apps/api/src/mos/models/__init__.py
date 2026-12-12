@@ -1,3 +1,4 @@
+from mos.models.actions import Recommendation, RecommendationComment
 from mos.models.base import Base
 from mos.models.integrations import (
     ApiUsage,
@@ -31,6 +32,8 @@ __all__ = [
     "Base",
     "Brand",
     "Organization",
+    "Recommendation",
+    "RecommendationComment",
     "Permission",
     "Role",
     "RolePermission",

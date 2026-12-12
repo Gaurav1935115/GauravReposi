@@ -16,6 +16,11 @@ CACHE_SECONDS = 300  # marts rebuild hourly; 5 minutes keeps dashboards cheap wi
 class MartReader(Protocol):
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]: ...
 
+    def search_queries(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        """One row per Search Console query over the window: clicks, impressions, weighted position,
+        and the page with the most clicks for it."""
+        ...
+
 
 class EmptyMartReader:
     """No warehouse configured (dev/test): every KPI is unavailable, never invented."""
@@ -23,15 +28,24 @@ class EmptyMartReader:
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return []
 
+    def search_queries(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        return []
+
 
 class StaticMartReader:
     """Tests: serves the rows it was given, filtered like the real query."""
 
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
+    def __init__(
+        self, rows: list[dict[str, Any]], queries: dict[str, list[dict[str, Any]]] | None = None
+    ) -> None:
         self.rows = rows
+        self.queries = queries or {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return [r for r in self.rows if r["brand"] in brands and start <= r["date"] <= end]
+
+    def search_queries(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        return self.queries.get(brand, [])
 
 
 class BigQueryMartReader:  # pragma: no cover - exercised in staging against a real project
@@ -43,6 +57,7 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         self._bq = bigquery
         self.client = bigquery.Client(project=project, location=location)
         self.table = f"`{project}.mos_marts.brand_daily`"
+        self.queries_table = f"`{project}.mos_stg.stg_search_console__page_query_daily`"
         self._cache: dict[tuple[tuple[str, ...], date, date], tuple[float, list[dict[str, Any]]]] = {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
@@ -67,6 +82,34 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         rows = [dict(r.items()) for r in job.result()]
         self._cache[key] = (time.monotonic(), rows)
         return rows
+
+    def search_queries(self, brand: str, start: date, end: date) -> list[dict[str, Any]]:
+        bq = self._bq
+        # Table name is built from a validated project id; every value is a query parameter.
+        sql = f"""
+            select
+              query,
+              sum(clicks) as clicks,
+              sum(impressions) as impressions,
+              safe_divide(sum(position * impressions), sum(impressions)) as position,
+              array_agg(page order by clicks desc, impressions desc limit 1)[offset(0)] as top_page
+            from {self.queries_table}
+            where brand = @brand and date between @start and @end and query is not null
+            group by query
+            having sum(impressions) >= 100
+        """  # noqa: S608  # nosec B608
+        job = self.client.query(
+            sql,
+            job_config=bq.QueryJobConfig(
+                query_parameters=[
+                    bq.ScalarQueryParameter("brand", "STRING", brand),
+                    bq.ScalarQueryParameter("start", "DATE", start),
+                    bq.ScalarQueryParameter("end", "DATE", end),
+                ],
+                maximum_bytes_billed=2_000_000_000,
+            ),
+        )
+        return [dict(r.items()) for r in job.result()]
 
 
 _reader: MartReader | None = None
