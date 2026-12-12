@@ -25,6 +25,10 @@ vars:
   # BigQuery Data Transfer tables don't exist yet is skipped at run time and picked up once they do.
   google_ads_accounts: { "3481271595": etravelsim, "9761552799": matrix }
   google_ads_dataset: google_ads_data
+  # Website -> brand for ads whose landing page names another brand's site. Account 3481271595
+  # (ETravelSim) still holds old Matrix campaigns pointing to matrix.in; Gaurav confirmed 2026-12-12 they
+  # count as Matrix. Domains not listed (e.g. trvlsim.com) stay with the account's brand.
+  brand_domains: { "matrix.in": matrix, "etravelsim.com": etravelsim }
   # Merchant Center id -> brand (BigQuery Data Transfer into <source_project>.merchant_center; both
   # confirmed 2026-12-12 from the account data: 492245114 = etravelsim.com, 744548012 = matrix.in).
   merchant_center_accounts: { "492245114": etravelsim, "744548012": matrix }

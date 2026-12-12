@@ -27,7 +27,12 @@ limit 0
 {% else %}
 {% for cid, brand in accounts %}
 select
-  '{{ brand }}' as brand,
+  case lower(net.reg_domain(json_value(a.ad_group_ad_ad_final_urls, '$[0]')))
+    {%- for dom, b in var('brand_domains').items() %}
+    when '{{ dom }}' then '{{ b }}'
+    {%- endfor %}
+    else '{{ brand }}'
+  end as brand,
   cast(a.ad_group_ad_ad_id as string) as ad_id,
   cast(a.campaign_id as string) as campaign_id,
   c.campaign_name,
