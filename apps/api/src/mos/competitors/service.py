@@ -151,7 +151,8 @@ async def run_competitors(db: AsyncSession, client: LabsClient, run_id: uuid.UUI
         if c.get("domain")
     ][: ca.MAX_COMPETITORS]
     run.location_name = run.location_name or markets_of(cfg)[0]
-    where = {"location_name": run.location_name, "language_code": cfg.language_code}
+    language = ca.MARKETS.get(run.location_name, cfg.language_code)
+    where = {"location_name": run.location_name, "language_code": language}
     run.planned = 1 + len(comps) + 1 + 2 * len(comps)
     await db.commit()
     r = _Runner(db, client, run, Decimal(str(cfg.monthly_budget_usd)))

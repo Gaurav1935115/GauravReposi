@@ -15,6 +15,7 @@ import { useSortable, type Column } from "@/components/SortableTable";
 import { TabIcon } from "@/components/TabIcon";
 
 const POLL_MS = 4000;
+const MAX_MARKETS = 10;
 const BTN = "rounded border border-slate-300 bg-white px-2.5 py-1 text-sm hover:bg-slate-100 disabled:opacity-40";
 const PRIMARY = "rounded border border-slate-800 bg-slate-800 px-2.5 py-1 text-sm text-white hover:bg-slate-700 disabled:opacity-40";
 const TONE = { good: "text-emerald-700", bad: "text-rose-700", neutral: "text-slate-500" };
@@ -49,21 +50,24 @@ function Table<T>({ rows, columns, render, empty, exportName, toolbar }: {
   );
 }
 
-function Markets({ d, onPick }: { d: Competitors; onPick: (m: string) => void }) {
+function MarketPicker({ d, onPick }: { d: Competitors; onPick: (m: string) => void }) {
+  const label = (m: Competitors["markets"][number]) =>
+    `${m.name} · ${m.running ? "checking…" : m.checked_at ? `checked ${relativeTime(m.checked_at)}` : "not checked yet"}${m.tracked ? "" : " · not tracked"}`;
+  const tracked = d.markets.filter((m) => m.tracked);
+  const old = d.markets.filter((m) => !m.tracked);
   return (
-    <div role="tablist" aria-label="Market" className="flex flex-wrap items-center gap-1 border-b border-slate-200 text-sm">
-      {d.markets.map((m) => (
-        <button key={m.name} type="button" role="tab" aria-selected={d.market === m.name} onClick={() => onPick(m.name)}
-          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5 ${d.market === m.name ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
-          <TabIcon name="countries" />
-          {m.name}
-          <span className="text-xs font-normal text-slate-400">
-            {m.running ? "checking…" : m.checked_at ? relativeTime(m.checked_at) : "not checked"}{!m.tracked && " · not tracked"}
-          </span>
-          {m.running && <Spinner />}
-        </button>
-      ))}
-    </div>
+    <label className="inline-flex items-center gap-2 text-sm">
+      <span className="inline-flex items-center gap-1 text-slate-500"><TabIcon name="countries" /> Market</span>
+      <select value={d.market} onChange={(e) => onPick(e.target.value)} aria-label="Market" className="rounded border border-slate-300 px-2 py-1 text-sm">
+        {tracked.map((m) => <option key={m.name} value={m.name}>{label(m)}</option>)}
+        {old.length > 0 && (
+          <optgroup label="Earlier checks (not tracked now)">
+            {old.map((m) => <option key={m.name} value={m.name}>{label(m)}</option>)}
+          </optgroup>
+        )}
+      </select>
+      {d.markets.some((m) => m.running) && <Spinner />}
+    </label>
   );
 }
 
@@ -315,7 +319,8 @@ function SuggestionsView({ d }: { d: Competitors }) {
 function Settings({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
   const [comps, setComps] = useState(formatCompetitors(d.settings.competitors));
   const [markets, setMarkets] = useState<string[]>(d.settings.markets);
-  const toggle = (m: string) => setMarkets((xs) => (xs.includes(m) ? xs.filter((x) => x !== m) : xs.length < 5 ? [...xs, m] : xs));
+  const remove = (m: string) => setMarkets((xs) => xs.filter((x) => x !== m));
+  const add = (m: string) => setMarkets((xs) => (m && !xs.includes(m) && xs.length < MAX_MARKETS ? [...xs, m] : xs));
   const [words, setWords] = useState(d.settings.topic_words.join(", "));
   const [budget, setBudget] = useState(String(Number(d.settings.monthly_budget_usd)));
   const [weekly, setWeekly] = useState(d.settings.weekly);
@@ -342,16 +347,24 @@ function Settings({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
       <label className="block text-xs text-slate-500">Topic words: keyword lists keep only keywords containing one of these (comma separated)
         <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} className="mt-0.5 block w-full rounded border border-slate-300 px-2 py-1 text-sm text-slate-900" />
       </label>
-      <fieldset>
-        <legend className="text-xs text-slate-500">Markets to check (Google, English; up to 5, each checked separately)</legend>
-        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-          {d.locations.map((l) => (
-            <label key={l} className="inline-flex items-center gap-1">
-              <input type="checkbox" checked={markets.includes(l)} onChange={() => toggle(l)} disabled={!markets.includes(l) && markets.length >= 5} /> {l}
-            </label>
+      <div>
+        <p className="text-xs text-slate-500">Markets to check (Google; up to {MAX_MARKETS}, each checked separately in its own language)</p>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {markets.map((m) => (
+            <span key={m} className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-sm">
+              {m}
+              <button type="button" onClick={() => remove(m)} aria-label={`Remove ${m}`} className="text-slate-400 hover:text-rose-600">×</button>
+            </span>
           ))}
+          {markets.length < MAX_MARKETS && (
+            <select value="" onChange={(e) => add(e.target.value)} aria-label="Add a market" className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900">
+              <option value="">+ Add a market…</option>
+              {d.locations.filter((l) => !markets.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          )}
         </div>
-      </fieldset>
+        {markets.length === 0 && <p className="mt-1 text-xs text-red-700">Add at least one market.</p>}
+      </div>
       <div className="flex flex-wrap items-end gap-4">
         <label className="text-xs text-slate-500">Monthly budget (US$)
           <input type="number" min={0} max={500} value={budget} onChange={(e) => setBudget(e.target.value)} className="mt-0.5 block w-24 rounded border border-slate-300 px-2 py-1 text-sm text-slate-900" />
@@ -402,13 +415,13 @@ function BrandCompetitors({ brandId }: { brandId: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-medium">{d.name}</h2>
-        <span className="text-sm text-slate-500">{d.domain} · Google {d.market}</span>
+        <span className="text-sm text-slate-500">{d.domain}</span>
+        <MarketPicker d={d} onPick={setMarket} />
         <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLE[d.data_status] ?? ""}`} title={`Source: ${d.source}`}>{d.data_status}</span>
         {d.checked_at && <span className="text-xs text-slate-500">checked {relativeTime(d.checked_at)}</span>}
         <Refreshing on={loading && !d.running} label="Loading…" />
       </div>
       <p className="max-w-4xl text-xs text-slate-400">{d.note}</p>
-      <Markets d={d} onPick={setMarket} />
       <RunBar d={d} onRun={runNow} busy={busy} />
       {msg && <p role="status" className="text-sm text-red-700">{msg}</p>}
       <div role="tablist" className="flex flex-wrap gap-1 text-sm">

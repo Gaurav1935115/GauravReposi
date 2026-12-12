@@ -240,6 +240,19 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     other = {"brand_id": et, "location_name": "Japan"}
     assert o.post("/api/v1/competitors/runs", headers=csrf(o), json=other).status_code == 422
 
+    # A non-English market is checked in its own language (DataForSEO rejects English for Germany).
+    o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"markets": ["Germany"]})
+    rid4 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
+    langs: list[str] = []
+
+    async def de(endpoint: str, task: dict[str, Any]) -> dict[str, Any]:
+        langs.append(task["language_code"])
+        return {"items": []}
+
+    c = FakeClient()
+    c.labs = de  # type: ignore[method-assign]
+    assert (await run(rid4, c))["status"] == "done" and set(langs) == {"de"}
+
 
 def _any_location(fn: Any) -> Any:
     async def call(endpoint: str, task: dict[str, Any]) -> dict[str, Any]:
