@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatKeywords, parseKeywords, relativeTime } from "./integrations";
+import { formatKeywords, parseKeywords, progressText, relativeTime } from "./integrations";
 
 describe("relativeTime", () => {
   const now = new Date("2026-12-11T10:00:00Z");
@@ -37,5 +37,21 @@ describe("parseKeywords", () => {
     expect(errors).toHaveLength(2);
     expect(errors[0]).toMatch(/^6 lines \(1, 2, 3, 5, 6, …\) need a country \(not recognised: Narnia, Atlantis, x\)/);
     expect(errors[1]).toBe("Line 4: device must be desktop or mobile.");
+  });
+});
+
+describe("progressText", () => {
+  const base = { kind: "manual", started_at: "2026-12-12T04:00:00Z" };
+  it("counts keywords for the rank tracker", () => {
+    expect(progressText({ ...base, progress_done: 12, progress_total: 56 }, "dataforseo")).toEqual({
+      label: "12 of 56 keywords checked",
+      percent: 21,
+    });
+  });
+  it("has no percentage when the connector doesn't report progress", () => {
+    expect(progressText({ ...base, progress_done: null, progress_total: null }, "shopify")).toEqual({
+      label: "Sync running",
+      percent: null,
+    });
   });
 });

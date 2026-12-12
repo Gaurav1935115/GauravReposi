@@ -18,7 +18,22 @@ export type Connection = {
   quality: { check: string; status: string; observed: string; expected: string }[];
   keywords?: Keyword[] | null;
   monthly_budget_usd?: string | null;
+  running?: Running | null;
 };
+
+export type Running = { kind: string; started_at: string; progress_done: number | null; progress_total: number | null };
+
+/** What a running sync has done so far, for the progress line (connectors that don't report show none). */
+export function progressText(r: Running, integrationKey: string): { label: string; percent: number | null } {
+  if (r.progress_total == null || r.progress_done == null || r.progress_total === 0) {
+    return { label: "Sync running", percent: null };
+  }
+  const what = integrationKey === "dataforseo" ? "keywords checked" : "done";
+  return {
+    label: `${r.progress_done} of ${r.progress_total} ${what}`,
+    percent: Math.min(100, Math.round((100 * r.progress_done) / r.progress_total)),
+  };
+}
 
 export type Keyword = { keyword: string; country: string; device?: string; language?: string };
 
@@ -110,6 +125,8 @@ export type Run = {
   finished_at: string | null;
   error: string | null;
   sample_errors: string[];
+  progress_done?: number | null;
+  progress_total?: number | null;
 };
 
 export type CatalogItem = { key: string; name: string; phase: number; available: boolean };
@@ -130,6 +147,7 @@ export function relativeTime(iso: string | null, now: Date = new Date()): string
 export const STATUS_STYLE: Record<string, string> = {
   connected: "bg-green-100 text-green-800",
   degraded: "bg-amber-100 text-amber-800",
+  running: "bg-blue-100 text-blue-800",
   error: "bg-red-100 text-red-800",
   disconnected: "bg-slate-100 text-slate-600",
   live: "bg-green-100 text-green-800",

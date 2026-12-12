@@ -128,6 +128,15 @@ class RunOut(BaseModel):
     finished_at: datetime | None
     error: str | None
     sample_errors: list[str] = []
+    progress_done: int | None = None
+    progress_total: int | None = None
+
+
+class RunningOut(BaseModel):
+    kind: str
+    started_at: datetime
+    progress_done: int | None
+    progress_total: int | None
 
 
 class ConnectionOut(BaseModel):
@@ -150,6 +159,11 @@ class ConnectionOut(BaseModel):
     quality: list[dict[str, str]]
     keywords: list[dict[str, Any]] | None = None
     monthly_budget_usd: str | None = None
+    running: RunningOut | None = None
+
+
+def _locked(c: IntegrationConnection) -> bool:
+    return c.sync_lock_until is not None and c.sync_lock_until > datetime.now(UTC)
 
 
 def _data_status(c: IntegrationConnection) -> Literal["live", "cached", "unavailable"]:
@@ -170,12 +184,27 @@ async def _out(db: AsyncSession, c: IntegrationConnection) -> ConnectionOut:
     for unit, calls, units in usage_rows:
         usage["calls"] = usage.get("calls", 0) + float(calls or 0)
         usage[unit] = float(units or 0)
-    last_run = await db.scalar(
-        select(SyncRun.id).where(SyncRun.connection_id == c.id).order_by(SyncRun.started_at.desc()).limit(1)
+    last = await db.scalar(
+        select(SyncRun).where(SyncRun.connection_id == c.id).order_by(SyncRun.started_at.desc()).limit(1)
     )
+    running = None
+    if last and last.status == "running" and _locked(c):
+        running = RunningOut(
+            kind=last.kind,
+            started_at=last.started_at,
+            progress_done=last.progress_done,
+            progress_total=last.progress_total,
+        )
     quality = []
-    if last_run:
-        checks = await db.scalars(select(DataQualityCheck).where(DataQualityCheck.sync_run_id == last_run))
+    # Data-quality checks are written when a run finishes, so show the last finished run's.
+    finished = await db.scalar(
+        select(SyncRun.id)
+        .where(SyncRun.connection_id == c.id, SyncRun.status != "running")
+        .order_by(SyncRun.started_at.desc())
+        .limit(1)
+    )
+    if finished:
+        checks = await db.scalars(select(DataQualityCheck).where(DataQualityCheck.sync_run_id == finished))
         quality = [
             {"check": q.check_key, "status": q.status, "observed": q.observed, "expected": q.expected}
             for q in checks
@@ -198,6 +227,7 @@ async def _out(db: AsyncSession, c: IntegrationConnection) -> ConnectionOut:
         data_status=_data_status(c),
         usage_30d=usage,
         quality=quality,
+        running=running,
         keywords=(c.config or {}).get("keywords"),
         monthly_budget_usd=(c.config or {}).get("monthly_budget_usd"),
     )
@@ -339,6 +369,13 @@ async def test_connection(
     return await _out(db, conn)
 
 
+def _not_running(conn: IntegrationConnection) -> None:
+    if _locked(conn):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "A sync is already running for this connection. Wait for it to finish."
+        )
+
+
 @router.post("/{cid}/refresh", status_code=status.HTTP_202_ACCEPTED)
 async def refresh(
     cid: uuid.UUID,
@@ -347,6 +384,7 @@ async def refresh(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, str]:
     conn = await _get_conn(db, principal, cid, "integrations.manage")
+    _not_running(conn)
     enqueue("mos.worker.tasks.sync_connection", str(conn.id), "manual")
     audit.record(
         db,
@@ -371,6 +409,7 @@ async def backfill(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, str]:
     conn = await _get_conn(db, principal, cid, "integrations.manage")
+    _not_running(conn)
     # The date means midnight in the brand's reporting timezone (IST): reports group orders by local day,
     # so a UTC midnight would leave out the first hours of the chosen day.
     brand = await db.get(Brand, conn.brand_id)
@@ -424,6 +463,8 @@ async def runs(
                 finished_at=r.finished_at,
                 error=r.error,
                 sample_errors=list(errs),
+                progress_done=r.progress_done,
+                progress_total=r.progress_total,
             )
         )
     return out

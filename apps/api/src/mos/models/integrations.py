@@ -61,6 +61,9 @@ class SyncRun(IdMixin, Base):
     rows_in: Mapped[int] = mapped_column(BigInteger, default=0)
     rows_valid: Mapped[int] = mapped_column(BigInteger, default=0)
     rows_rejected: Mapped[int] = mapped_column(BigInteger, default=0)
+    # Progress the connector reports while it runs (e.g. keywords checked of total); null if it doesn't.
+    progress_done: Mapped[int | None] = mapped_column(Integer)
+    progress_total: Mapped[int | None] = mapped_column(Integer)
     cursor_before: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     cursor_after: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     error: Mapped[str | None] = mapped_column(Text)

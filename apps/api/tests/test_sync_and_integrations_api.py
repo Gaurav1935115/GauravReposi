@@ -363,6 +363,7 @@ async def test_budget_capped_connector_gets_month_spend_and_cost_is_recorded() -
     async with SessionLocal() as db:
         run = await run_sync(db, cid, kind="incremental", connector_factory=factory, sink=MemorySink())
         assert run.status == "succeeded" and run.rows_valid == 1
+        assert (run.progress_done, run.progress_total) == (1, 1)
     with psycopg.connect(DB) as c:
         row = c.execute(
             "select unit, calls, cost_usd from api_usage where connection_id = %s", (cid,)
@@ -373,3 +374,37 @@ async def test_budget_capped_connector_gets_month_spend_and_cost_is_recorded() -
         await run_sync(db, cid, kind="incremental", connector_factory=factory, sink=MemorySink())
     # The second run started from what the first spent this month.
     assert made[0].month_spent_usd == 0 and made[1].month_spent_usd == Decimal("0.0040")
+
+
+def test_running_sync_shows_progress_and_blocks_another(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(integrations_routes, "enqueue", lambda name, *a: None)
+    owner = login("owner@matrix.in")
+    cid = make_connection()
+    with psycopg.connect(DB) as c:
+        c.execute(
+            "update integration_connections set sync_lock_until = now() + interval '1 hour' where id = %s",
+            (cid,),
+        )
+        c.execute(
+            "insert into sync_runs (id, connection_id, kind, status, rows_in, rows_valid, rows_rejected, "
+            "cursor_before, cursor_after, progress_done, progress_total) "
+            "values (%s, %s, 'manual', 'running', 0, 0, 0, '{}', '{}', 12, 56)",
+            (uuid.uuid4(), cid),
+        )
+    [conn] = [x for x in owner.get("/api/v1/integrations").json() if x["id"] == str(cid)]
+    assert conn["running"]["progress_done"] == 12 and conn["running"]["progress_total"] == 56
+    r = owner.post(f"/api/v1/integrations/{cid}/refresh", headers=csrf(owner))
+    assert r.status_code == 409 and "already running" in r.json()["detail"]
+    r = owner.post(
+        f"/api/v1/integrations/{cid}/backfill", json={"start_date": "2026-01-01"}, headers=csrf(owner)
+    )
+    assert r.status_code == 409
+    assert owner.get(f"/api/v1/integrations/{cid}/runs").json()[0]["progress_total"] == 56
+    # A lock that ran out (a crashed worker) no longer counts as running.
+    with psycopg.connect(DB) as c:
+        c.execute(
+            "update integration_connections set sync_lock_until = now() - interval '1 minute' where id = %s",
+            (cid,),
+        )
+    [conn] = [x for x in owner.get("/api/v1/integrations").json() if x["id"] == str(cid)]
+    assert conn["running"] is None
