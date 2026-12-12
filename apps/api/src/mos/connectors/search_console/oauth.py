@@ -22,7 +22,7 @@ import httpx
 from mos.connectors.search_console.client import SCOPE, SearchConsoleAuthError, SearchConsoleError
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
-TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105 - a URL, not a secret
+TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105  # nosec B105 - a URL, not a secret
 SCOPES = f"openid email {SCOPE}"
 CALLBACK_PATH = "/integrations/google/callback"
 STATE_SECONDS = 900
