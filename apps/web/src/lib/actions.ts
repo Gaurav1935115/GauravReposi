@@ -30,7 +30,23 @@ export const RULE_LABELS: Record<string, string> = {
   roas_drop: "ROAS drop",
   tracking_discrepancy: "Tracking discrepancy",
   low_ctr_queries: "Low-CTR search queries",
+  wasted_search_terms: "Wasted search terms",
+  products_without_sales: "Products with traffic but no sales",
 };
+
+const isRecordList = (v: unknown): v is Array<Record<string, unknown>> =>
+  Array.isArray(v) && v.length > 0 && v.every((x) => x !== null && typeof x === "object" && !Array.isArray(x));
+
+/** Lists of records in the evidence (queries, search terms, products), shown as tables. */
+export function evidenceTables(evidence: Record<string, unknown>): Array<{ name: string; columns: string[]; rows: Array<Record<string, unknown>> }> {
+  return Object.entries(evidence)
+    .filter(([k, v]) => k !== "sources" && isRecordList(v))
+    .map(([k, v]) => {
+      const rows = v as Array<Record<string, unknown>>;
+      const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+      return { name: k.replaceAll("_", " "), columns, rows };
+    });
+}
 
 /** Which buttons a recommendation offers; the API enforces the same rules. */
 export function availableDecisions(r: Pick<Recommendation, "status" | "can_decide" | "owner_user_id">, userId: string | null) {
@@ -46,7 +62,7 @@ export function evidenceRows(evidence: Record<string, unknown>): Array<[string, 
   const rows: Array<[string, string]> = [];
   const walk = (obj: Record<string, unknown>, prefix: string) => {
     for (const [k, v] of Object.entries(obj)) {
-      if (k === "sources" || k === "queries") continue;
+      if (k === "sources" || isRecordList(v)) continue;
       const key = prefix ? `${prefix} ${k}` : k;
       if (v !== null && typeof v === "object" && !Array.isArray(v)) walk(v as Record<string, unknown>, key);
       else rows.push([key.replaceAll("_", " "), Array.isArray(v) ? v.join(", ") : String(v)]);

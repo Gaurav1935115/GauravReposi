@@ -25,3 +25,9 @@ models:
         data_tests: [unique, not_null]
       - name: currency
         data_tests: [not_null]
+
+  - name: product_daily
+    description: GA4 product views and Shopify orders/units per brand x day x product.
+    columns:
+      - name: brand_date_product_key
+        data_tests: [unique, not_null]

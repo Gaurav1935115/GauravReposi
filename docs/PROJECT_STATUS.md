@@ -1,9 +1,11 @@
 # Project Status
 
-_Last updated: 2026-12-11 11:45 IST_
+_Last updated: 2026-12-11 14:30 IST_
 
 ## Current phase
-**Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` on 2026-12-11, with Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix. Shopify Dev Dashboard (client-credentials) auth merged. Staging infrastructure (Terraform + deploy workflow) in review; deploys stay off until `STAGING_DEPLOY_ENABLED` is set.
+**Phase 1 — Sprint 5 (Action Centre)** in review: five deterministic rules (ROAS drop, tracking discrepancy, low-CTR queries, wasted search terms, products with views but no sales), approve/reject/assign/comment workflow, and optional evidence-only AI explanations. Sprints 3–4 (warehouse, FX, Executive Dashboard, Search Console) are merged.
+
+Earlier: **Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` on 2026-12-11, with Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix. Shopify Dev Dashboard (client-credentials) auth merged. Staging infrastructure (Terraform + deploy workflow) in review; deploys stay off until `STAGING_DEPLOY_ENABLED` is set.
 
 ## Done
 - Environment inspected (see API_INTEGRATIONS.md §1).
@@ -32,7 +34,8 @@ heartbeat task via Redis; web app type-checks, lints, tests (2) and builds.
 | Monorepo scaffold, CI | Done, on `main` |
 | Sign-in, sessions, RBAC, admin, kill switch | Built and tested (58 backend tests, incl. API tests on real Postgres). Google sign-in verified only against a stub issuer until the Workspace OAuth client exists |
 | Action gate | Logic + tests done; no executors exist yet |
-| AI gateway | Core + tests done; provider adapters not started |
+| AI gateway | Core + tests done; used for Action Centre explanations (number-grounding check). No provider adapter configured yet, so explanations stay empty |
+| Action Centre | Five rules, daily task 07:45 IST, API and page built and tested on Postgres. Decisions are records only; no executor changes anything external |
 | Integration hub | Built: connections, sync runs, errors, API usage, data-quality checks, 15-min scheduler, manual refresh, history import, Integrations page |
 | Shopify connector | Built and tested on synthetic fixtures whose shape was validated against the live ETravelSim schema; **not yet run against a live store** (needs app token). Lands rows in BigQuery `raw_shopify` (sink unverified until GCP project exists) |
 | Web | Login, brand switcher, admin page, empty dashboard showing "unavailable". shadcn/ui not yet added (registry host blocked in build environment) |

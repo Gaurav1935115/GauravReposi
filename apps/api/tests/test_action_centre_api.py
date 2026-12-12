@@ -147,3 +147,18 @@ async def test_api_decisions_permissions_comments_and_isolation() -> None:
         ]
     assert "recommendation.approve" in actions and "recommendation.done" in actions
     assert "recommendation.assign" in actions and "recommendation.comment" in actions
+
+
+async def test_engine_stores_grounded_explanation_when_gateway_given() -> None:
+    from sqlalchemy import select
+
+    from mos.models import Recommendation
+    from tests.test_recommendation_explain import Fake, gw, reply
+
+    fake = Fake([reply("The data in this item shows a change worth checking before acting on it.")] * 2)
+    async with SessionLocal() as db:
+        out = await run(db, reader(), NOW, gateway=gw(fake))
+        assert out["created"] == 2
+        recs = (await db.scalars(select(Recommendation))).all()
+    assert {r.explanation_model for r in recs} == {"fake-model"}
+    assert all(r.explanation and r.explanation.startswith("The data") for r in recs)
