@@ -49,7 +49,27 @@ function Table<T>({ rows, columns, render, empty, exportName, toolbar }: {
   );
 }
 
-function RunBar({ d, onRun, busy }: { d: Competitors; onRun: () => void; busy: boolean }) {
+function Markets({ d, onPick }: { d: Competitors; onPick: (m: string) => void }) {
+  return (
+    <div role="tablist" aria-label="Market" className="flex flex-wrap items-center gap-1 border-b border-slate-200 text-sm">
+      {d.markets.map((m) => (
+        <button key={m.name} type="button" role="tab" aria-selected={d.market === m.name} onClick={() => onPick(m.name)}
+          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5 ${d.market === m.name ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+          <TabIcon name="countries" />
+          {m.name}
+          <span className="text-xs font-normal text-slate-400">
+            {m.running ? "checking…" : m.checked_at ? relativeTime(m.checked_at) : "not checked"}{!m.tracked && " · not tracked"}
+          </span>
+          {m.running && <Spinner />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function RunBar({ d, onRun, busy }: { d: Competitors; onRun: (all: boolean) => void; busy: boolean }) {
+  const tracked = d.markets.filter((m) => m.tracked);
+  const here = tracked.some((m) => m.name === d.market);
   const last = d.runs[0] as CompetitorRun | undefined;
   const p = last && last.planned ? Math.round((last.done / last.planned) * 100) : null;
   return (
@@ -57,7 +77,7 @@ function RunBar({ d, onRun, busy }: { d: Competitors; onRun: () => void; busy: b
       {d.running && last ? (
         <div className="flex min-w-64 flex-1 items-center gap-2" role="status">
           <Spinner />
-          <span>Checking competitors: step {last.done} of {last.planned || "…"}</span>
+          <span>Checking {d.market}: step {last.done} of {last.planned || "…"}</span>
           {p !== null && (
             <span className="h-2 w-40 rounded bg-slate-100">
               <span className="block h-2 rounded bg-blue-600 transition-all" style={{ width: `${p}%` }} />
@@ -75,8 +95,11 @@ function RunBar({ d, onRun, busy }: { d: Competitors; onRun: () => void; busy: b
       <span className="text-xs text-slate-500" title="DataForSEO's own cost per call, this calendar month">
         {usd(d.month_spend_usd)} of {usd(d.settings.monthly_budget_usd)} spent this month
       </span>
-      {d.can_manage && (
-        <button type="button" onClick={onRun} disabled={busy || d.running} className={PRIMARY}>{d.running ? "Running…" : "Run now"}</button>
+      {d.can_manage && tracked.length > 1 && (
+        <button type="button" onClick={() => onRun(true)} disabled={busy || tracked.every((m) => m.running)} className={BTN}>Run all {tracked.length} markets</button>
+      )}
+      {d.can_manage && here && (
+        <button type="button" onClick={() => onRun(false)} disabled={busy || d.running} className={PRIMARY}>{d.running ? "Running…" : `Run ${d.market} now`}</button>
       )}
     </div>
   );
@@ -87,7 +110,7 @@ function Bars({ d }: { d: Competitors }) {
   const max = Math.max(...rows.map((s) => s.etv ?? 0), 1);
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3">
-      <p className="text-sm font-medium">Estimated monthly visits from Google ({d.location_name})</p>
+      <p className="text-sm font-medium">Estimated monthly visits from Google ({d.market})</p>
       <p className="mb-2 text-xs text-slate-500">DataForSEO&apos;s estimate from each site&apos;s rankings and search volumes; compare sites, not exact visits.</p>
       <ul className="space-y-1.5 text-sm">
         {rows.map((s) => {
@@ -149,7 +172,7 @@ function Overview({ d, go }: { d: Competitors; go: (v: View) => void }) {
       <div className="rounded-lg border border-slate-200 bg-white p-3">
         <p className="text-sm font-medium">What changed since the last check{d.previous_checked_at ? ` (${day(d.previous_checked_at)})` : ""}</p>
         {!d.previous_checked_at ? (
-          <p className="mt-1 text-xs text-slate-500">Changes show from the second check in {d.location_name}.</p>
+          <p className="mt-1 text-xs text-slate-500">Changes show from the second check in {d.market}.</p>
         ) : list.length === 0 ? (
           <p className="mt-1 text-xs text-slate-500">No big moves: every site&apos;s visits changed under 5% and page-one keywords by fewer than 10.</p>
         ) : (
@@ -229,8 +252,8 @@ function KeywordsView({ d, kind }: { d: Competitors; kind: "gap" | "behind" }) {
     { key: "intent", label: "Intent", value: (k) => k.intent, className: "px-3" },
   ], [kind]);
   const intro = kind === "gap"
-    ? `Keywords where a competitor is on Google's page one in ${d.location_name} and ${d.domain} doesn't rank in the top 100`
-    : `Keywords where you both rank in ${d.location_name} and a competitor is higher`;
+    ? `Keywords where a competitor is on Google's page one in ${d.market} and ${d.domain} doesn't rank in the top 100`
+    : `Keywords where you both rank in ${d.market} and a competitor is higher`;
   return (
     <div className="space-y-2">
       <p className="text-xs text-slate-500">{intro}: {whole(total)} found{total > all.length ? `, the top ${whole(all.length)} by search volume shown` : ""}. Only keywords with your topic words; branded keywords (any tracked brand&apos;s name) are left out. Biggest search volume first.</p>
@@ -274,7 +297,7 @@ function SuggestionsView({ d }: { d: Competitors }) {
   ], []);
   return (
     <div className="space-y-2">
-      <p className="text-xs text-slate-500">Sites that rank for many of the same keywords as {d.domain} in {d.location_name} and aren&apos;t tracked yet. Some are blogs or carriers rather than eSIM sellers; add the real competitors in Settings.</p>
+      <p className="text-xs text-slate-500">Sites that rank for many of the same keywords as {d.domain} in {d.market} and aren&apos;t tracked yet. Some are blogs or carriers rather than eSIM sellers; add the real competitors in Settings.</p>
       <Table rows={d.suggestions} columns={cols} exportName={`${d.name} suggested competitors`} empty="No suggestions yet."
         render={(s) => (
           <tr key={s.domain} className="border-t border-slate-100">
@@ -291,7 +314,8 @@ function SuggestionsView({ d }: { d: Competitors }) {
 
 function Settings({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
   const [comps, setComps] = useState(formatCompetitors(d.settings.competitors));
-  const [location, setLocation] = useState(d.settings.location_name);
+  const [markets, setMarkets] = useState<string[]>(d.settings.markets);
+  const toggle = (m: string) => setMarkets((xs) => (xs.includes(m) ? xs.filter((x) => x !== m) : xs.length < 5 ? [...xs, m] : xs));
   const [words, setWords] = useState(d.settings.topic_words.join(", "));
   const [budget, setBudget] = useState(String(Number(d.settings.monthly_budget_usd)));
   const [weekly, setWeekly] = useState(d.settings.weekly);
@@ -301,9 +325,9 @@ function Settings({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
     setMsg(null);
     try {
       await api("/api/v1/competitors/settings", { method: "PUT", body: JSON.stringify({
-        brand_id: d.brand_id, competitors: parsed.competitors, location_name: location, topic_words: parseWords(words), monthly_budget_usd: budget, weekly,
+        brand_id: d.brand_id, competitors: parsed.competitors, markets, topic_words: parseWords(words), monthly_budget_usd: budget, weekly,
       }) });
-      setMsg(location !== d.location_name && d.location_name ? "Saved. The next check uses these settings; a new market starts a fresh comparison." : "Saved. The next check uses these settings.");
+      setMsg("Saved. The next check uses these settings. Removed markets keep their earlier checks.");
       onSaved();
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : "Could not save");
@@ -318,20 +342,25 @@ function Settings({ d, onSaved }: { d: Competitors; onSaved: () => void }) {
       <label className="block text-xs text-slate-500">Topic words: keyword lists keep only keywords containing one of these (comma separated)
         <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} className="mt-0.5 block w-full rounded border border-slate-300 px-2 py-1 text-sm text-slate-900" />
       </label>
+      <fieldset>
+        <legend className="text-xs text-slate-500">Markets to check (Google, English; up to 5, each checked separately)</legend>
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {d.locations.map((l) => (
+            <label key={l} className="inline-flex items-center gap-1">
+              <input type="checkbox" checked={markets.includes(l)} onChange={() => toggle(l)} disabled={!markets.includes(l) && markets.length >= 5} /> {l}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="flex flex-wrap items-end gap-4">
-        <label className="text-xs text-slate-500">Market (Google, English)
-          <select value={location} onChange={(e) => setLocation(e.target.value)} className="mt-0.5 block rounded border border-slate-300 px-2 py-1 text-sm text-slate-900">
-            {d.locations.map((l) => <option key={l} value={l}>{l}</option>)}
-          </select>
-        </label>
         <label className="text-xs text-slate-500">Monthly budget (US$)
           <input type="number" min={0} max={500} value={budget} onChange={(e) => setBudget(e.target.value)} className="mt-0.5 block w-24 rounded border border-slate-300 px-2 py-1 text-sm text-slate-900" />
         </label>
         <label className="inline-flex items-center gap-1"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /> Check every Monday</label>
       </div>
-      <p className="text-xs text-slate-500">One check makes {3 * parsed.competitors.length + 2} DataForSEO calls (about US$0.75 with 8 competitors).</p>
+      <p className="text-xs text-slate-500">Each market&apos;s check makes {3 * parsed.competitors.length + 2} DataForSEO calls (about US$0.75 with 8 competitors), so {markets.length} {markets.length === 1 ? "market costs" : "markets cost"} about US${(0.75 * markets.length).toFixed(2)} a week. The monthly budget covers all markets.</p>
       <div className="flex items-center gap-2">
-        <button type="button" className={BTN} onClick={save} disabled={parsed.errors.length > 0}>Save settings</button>
+        <button type="button" className={BTN} onClick={save} disabled={parsed.errors.length > 0 || markets.length === 0}>Save settings</button>
         {msg && <span role="status" className="text-xs text-slate-600">{msg}</span>}
       </div>
     </div>
@@ -343,17 +372,19 @@ function BrandCompetitors({ brandId }: { brandId: string }) {
   const [view, setView] = useState<View>("overview");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const { data: d, error, loading } = useApi<Competitors>(`/api/v1/competitors?brand_id=${brandId}&r=${reload}`, "Could not load competitors");
+  const [market, setMarket] = useState("");
+  const q = market ? `&location_name=${encodeURIComponent(market)}` : "";
+  const { data: d, error, loading } = useApi<Competitors>(`/api/v1/competitors?brand_id=${brandId}${q}&r=${reload}`, "Could not load competitors");
   useEffect(() => {
-    if (!d?.running) return;
+    if (!d?.markets.some((m) => m.running)) return;
     const t = setTimeout(() => setReload((r) => r + 1), POLL_MS);
     return () => clearTimeout(t);
   }, [d]);
-  const runNow = async () => {
+  const runNow = async (all: boolean) => {
     setBusy(true);
     setMsg(null);
     try {
-      await api("/api/v1/competitors/runs", { method: "POST", body: JSON.stringify({ brand_id: brandId }) });
+      await api("/api/v1/competitors/runs", { method: "POST", body: JSON.stringify({ brand_id: brandId, ...(all ? {} : { location_name: d?.market }) }) });
       setReload((r) => r + 1);
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : "Could not start the check");
@@ -371,12 +402,13 @@ function BrandCompetitors({ brandId }: { brandId: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-medium">{d.name}</h2>
-        <span className="text-sm text-slate-500">{d.domain}{d.location_name ? ` · Google ${d.location_name}` : ""}</span>
+        <span className="text-sm text-slate-500">{d.domain} · Google {d.market}</span>
         <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLE[d.data_status] ?? ""}`} title={`Source: ${d.source}`}>{d.data_status}</span>
         {d.checked_at && <span className="text-xs text-slate-500">checked {relativeTime(d.checked_at)}</span>}
         <Refreshing on={loading && !d.running} label="Loading…" />
       </div>
       <p className="max-w-4xl text-xs text-slate-400">{d.note}</p>
+      <Markets d={d} onPick={setMarket} />
       <RunBar d={d} onRun={runNow} busy={busy} />
       {msg && <p role="status" className="text-sm text-red-700">{msg}</p>}
       <div role="tablist" className="flex flex-wrap gap-1 text-sm">

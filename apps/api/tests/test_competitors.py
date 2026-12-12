@@ -180,7 +180,7 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     bad = s | {"location_name": "Atlantis"}
     assert o.put("/api/v1/competitors/settings", headers=csrf(o), json=bad).status_code == 422
 
-    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()["id"]
+    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     assert queued == [("mos.worker.tasks.competitors_run", rid)]
     assert o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).status_code == 409
     out = await run(rid, FakeClient({"domain_rank_overview:holafly.com": DataForSEOError("timeout")}))
@@ -200,7 +200,7 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     assert Decimal(a["month_spend_usd"]) == Decimal("0.08")
 
     # A second check: changes since the previous one.
-    rid2 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()["id"]
+    rid2 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     assert (await run(rid2, FakeClient(extra=True)))["status"] == "done"
     a = o.get(f"/api/v1/competitors?brand_id={et}").json()
     assert a["snapshots"][0]["prev_keywords"] == 1000 and len(a["history"]) == 2
@@ -209,12 +209,36 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
 
     # Changing the market starts a fresh comparison.
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"location_name": "India"})
-    rid3 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()["id"]
+    rid3 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     c = FakeClient()
     c.labs = _any_location(c.labs)  # type: ignore[method-assign]
     assert (await run(rid3, c))["status"] == "done"
     a = o.get(f"/api/v1/competitors?brand_id={et}").json()
     assert a["location_name"] == "India" and a["previous_checked_at"] is None and len(a["history"]) == 1
+    # The UK checks are still there, under their own market.
+    assert [(m["name"], m["tracked"]) for m in a["markets"]] == [("India", True), ("United Kingdom", False)]
+    uk = o.get(f"/api/v1/competitors?brand_id={et}&location_name=United Kingdom").json()
+    assert uk["market"] == "United Kingdom" and len(uk["history"]) == 2 and uk["gap_new"] == 1
+
+    # Several markets: Run now starts one check per market; each market keeps its own data.
+    s2 = s | {"markets": ["United Kingdom", "India", "United Kingdom"]}
+    r = o.put("/api/v1/competitors/settings", headers=csrf(o), json=s2).json()
+    assert r["markets"] == ["United Kingdom", "India"] and r["location_name"] == "United Kingdom"
+    queued.clear()
+    runs = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()
+    assert len(runs) == 2 and len(queued) == 2
+    a = o.get(f"/api/v1/competitors?brand_id={et}").json()
+    assert a["market"] == "United Kingdom" and all(m["running"] for m in a["markets"])
+    # The India check finishes; the UK one is still running.
+    c = FakeClient()
+    c.labs = _any_location(c.labs)  # type: ignore[method-assign]
+    assert (await run(runs[1]["id"], c))["status"] == "done"
+    one = {"brand_id": et, "location_name": "United Kingdom"}
+    assert o.post("/api/v1/competitors/runs", headers=csrf(o), json=one).status_code == 409
+    india = o.get(f"/api/v1/competitors?brand_id={et}&location_name=India").json()
+    assert india["running"] is False and len(india["history"]) == 2
+    other = {"brand_id": et, "location_name": "Japan"}
+    assert o.post("/api/v1/competitors/runs", headers=csrf(o), json=other).status_code == 422
 
 
 def _any_location(fn: Any) -> Any:
@@ -230,7 +254,7 @@ async def test_stops_on_auth_and_budget(clean_db: None, queued: list[tuple[Any, 
     s = {"brand_id": et, "monthly_budget_usd": "10", "weekly": True, "location_name": "United Kingdom",
          "topic_words": [], "competitors": [{"name": "Airalo", "domain": "airalo.com"}]}  # fmt: skip
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s)
-    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()["id"]
+    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     c = FakeClient({"domain_rank_overview:etravelsim.com": DataForSEOAuthError("bad")})
     assert (await run(rid, c))["status"] == "stopped" and len(c.calls) == 1
     assert "login" in o.get(f"/api/v1/competitors?brand_id={et}").json()["runs"][0]["message"]
@@ -239,13 +263,13 @@ async def test_stops_on_auth_and_budget(clean_db: None, queued: list[tuple[Any, 
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"monthly_budget_usd": "0.01"})
     assert o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).status_code == 409
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"monthly_budget_usd": "0.05"})
-    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()["id"]
+    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     out = await run(rid, FakeClient())
     assert out["status"] == "stopped"
     assert "budget" in o.get(f"/api/v1/competitors?brand_id={et}").json()["runs"][0]["message"]
 
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"monthly_budget_usd": "1"})
-    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()["id"]
+    rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     c = FakeClient()
     c.labs = _no_filters_check(c.labs)  # type: ignore[method-assign]
     assert (await run(rid, c))["status"] == "done"

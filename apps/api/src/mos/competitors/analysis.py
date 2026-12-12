@@ -28,6 +28,7 @@ KEYWORDS_LIMIT = 300  # per competitor, per list (gap, outranked)
 MAX_COMPETITORS = 8
 TOP_POSITION = 10  # a gap keyword counts when the competitor is on page one
 MAX_TOPIC_WORDS = 30
+MAX_MARKETS = 5
 
 DEFAULT_TOPIC_WORDS = [
     "esim", "e-sim", "e sim", "sim card", "sim", "roaming", "data plan", "mobile data", "internet",
