@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed (staging deploy)
+- Staging deploys failed from PR 17 on (they never reached the build step): the first, targeted `terraform apply` left out the BigQuery tables named in the FX `moved` block, which Terraform refuses. The targeted apply now includes them. Staging was still running the PR 16 build.
 ### Added (Sprint 5, part 2: more rules and AI explanations)
 - Rule **wasted search terms**: Google Ads search terms over the last 30 days (to two days ago) with at least 10 clicks, at least ₹3,000 / US$40 cost and zero conversions, skipping terms already excluded; top 20 by cost, medium risk.
 - Rule **products with views but no sales**: GA4 product views (at least 300 in 14 days) with no Shopify orders in the same window; top 15, low risk.
