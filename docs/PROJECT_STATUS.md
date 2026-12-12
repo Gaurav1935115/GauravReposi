@@ -14,6 +14,7 @@ Earlier: **Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` o
 ## Blockers / needed from Gaurav
 - Search Console (2026-12-12): ETravelSim connected with Google sign-in; connect Matrix (`sc-domain:matrix.in`) the same way. Bulk export into `visa-xo3lly.searchconsole_*` was set up 11 Dec; no tables yet.
 - Merchant Center: transfer live for both accounts (ETravelSim 492245114, Matrix 744548012); feed health and Shopping performance shown under Performance Marketing (12 Dec).
+- Google Ads: Performance Marketing > Google Ads tab (read-only) for both accounts from the Ads BigQuery transfer: KPIs vs previous period, trend, campaigns, search terms and wasted spend (12 Dec). Matrix transfer only has data from 4 Dec, so its comparison shows once a full earlier period is loaded.
 - Matrix Google Ads (976-155-2799): transfer created 2026-12-11 (first day loaded 2026-12-10).
 0. Sprint 3 warehouse: grant the staging runtime read access to the GA4 and Google Ads datasets in `visa-xo3lly` (three `GRANT` statements in infra/terraform/README.md §Warehouse transforms). Until then `mos-dbt` fails on those sources. Shopify Dev Dashboard app: **Enable bulk queries** (Settings → Access requests) for history import.
 1. Shopify: app installed on both stores and client secret stored in visa-xo3lly Secret Manager (2026-12-11). After the first staging deploy, grant `mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com` access to that secret (infra/terraform/README.md). Until then the connector is tested only on synthetic fixtures.

@@ -64,8 +64,10 @@ function EvidenceTable({ columns, rows }: { columns: string[]; rows: EvidenceRow
       return typeof v === "number" || typeof v === "string" ? v : null;
     },
   }));
-  const { sorted, header } = useSortable(rows, cols);
+  const { sorted, header, exportButton } = useSortable(rows, cols);
   return (
+    <>
+    <div className="flex justify-end">{exportButton(`evidence ${columns.join(" ")}`.slice(0, 60))}</div>
     <table className="w-full">
       <thead className="text-left text-slate-500">
         <tr>{cols.map((c) => header(c))}</tr>
@@ -78,6 +80,7 @@ function EvidenceTable({ columns, rows }: { columns: string[]; rows: EvidenceRow
         ))}
       </tbody>
     </table>
+    </>
   );
 }
 

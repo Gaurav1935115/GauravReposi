@@ -3,6 +3,10 @@ All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
 ### Added (Merchant Center)
+- Brand switcher moved from the top bar to tabs under "Marketing OS" in the sidebar (All / Matrix / ETravelSim); the global period filter was removed from the top bar (each page has its own period; the Executive Dashboard now has its own period selector).
+- Export CSV button at the top right of every data table (Google Ads, Merchant Center, Search Console, keyword rankings, Action Centre evidence): exports the filtered, sorted rows in the browser, UTF-8 with BOM for Excel, formula-like text neutralised. Wide tables now scroll inside their box instead of widening the page.
+- Google Ads tab: chart tooltip follows the pointer and shows this period (solid line) against the previous period (dotted line) with the day's change; new Ad groups and Keywords views (match type, quality score, CTR, CPC, CPA, ROAS, ROAS before) from new dbt models stg_google_ads__ad_group_daily / stg_google_ads__keyword_daily; search boxes on Campaigns, Ad groups and Keywords.
+- Performance Marketing > Google Ads tab (read-only, from the Ads BigQuery transfer): spend, clicks, CPC, conversions, CPA, conversion value and Ads-reported ROAS against the previous period (compared only when that period is fully loaded); daily trend; sortable campaign table with ROAS before/after; search terms with spend and no conversions flagged as wasted spend. API `GET /api/v1/google-ads`.
 - Every data table (Search Console, keyword rankings, Merchant Center, Action Centre evidence) now has sortable column headers with ▲/▼ arrows (first click natural order, second flips, third clears).
 - Performance Marketing is now live with a Merchant Center tab, per brand. Its sub-tabs:
   - Overview: products, share fully approved, disapproved or limited, pending, issues to fix, a status bar, and Shopping clicks, impressions and CTR against the previous period with a daily trend.

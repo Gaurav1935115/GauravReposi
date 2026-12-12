@@ -8,8 +8,6 @@ type SessionState = {
   me: Me | null;
   brand: BrandAccess | null; // null = all brands (consolidated)
   setBrandSlug: (slug: string) => void;
-  period: string;
-  setPeriod: (p: string) => void;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -21,7 +19,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [brandSlug, setBrandSlugState] = useState<string>("all");
-  const [period, setPeriod] = useState("last_30");
 
   const refresh = useCallback(async () => {
     try {
@@ -70,8 +67,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [me, brandSlug]);
 
   const value = useMemo(
-    () => ({ me, brand, setBrandSlug, period, setPeriod, refresh, logout }),
-    [me, brand, setBrandSlug, period, refresh, logout],
+    () => ({ me, brand, setBrandSlug, refresh, logout }),
+    [me, brand, setBrandSlug, refresh, logout],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -10,6 +10,7 @@ import {
 import { useSortable, type Column } from "@/components/SortableTable";
 import { changeText, chartPoints, fmt, signed, shortUrl, type Day } from "@/lib/searchConsole";
 import { useSession } from "@/lib/session";
+import GoogleAdsTab from "./GoogleAdsTab";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const STATUS_TONE: Record<ProductStatus, string> = {
@@ -157,16 +158,19 @@ function Overview({ b }: { b: BrandMerchant }) {
 
 const ISSUE_COLUMNS: Column<Issue>[] = [
   { key: "issue", label: "Issue", value: (i) => issueLabel(i), className: "px-3 py-2" },
-  { key: "effect", label: "Effect", value: (i) => (i.servability === "disapproved" ? 0 : 1), first: "asc" },
+  { key: "effect", label: "Effect", value: (i) => (i.servability === "disapproved" ? 0 : 1), first: "asc",
+    exportValue: (i) => (i.servability === "disapproved" ? "Stops showing" : "Warning") },
   { key: "attribute", label: "Attribute", value: (i) => i.attribute },
   { key: "products", label: "Products", value: (i) => i.products, className: "text-right" },
   { key: "offers", label: "Offer ids", value: (i) => i.offers, className: "text-right" },
-  { key: "fix", label: "How to fix", className: "px-3" },
+  { key: "fix", label: "How to fix", className: "px-3", exportValue: (i) => i.documentation },
 ];
 
 function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => void }) {
-  const { sorted, header } = useSortable(b.issues, ISSUE_COLUMNS);
+  const { sorted, header, exportButton } = useSortable(b.issues, ISSUE_COLUMNS);
   return (
+    <div className="space-y-2">
+    <div className="flex justify-end">{exportButton(`${b.name} Merchant Center issues`)}</div>
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500">
@@ -193,6 +197,7 @@ function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => voi
         </tbody>
       </table>
     </div>
+    </div>
   );
 }
 
@@ -201,15 +206,17 @@ const PRODUCT_COLUMNS: Column<IssueProduct>[] = [
   { key: "title", label: "Product", value: (p) => p.title, className: "px-3 py-2" },
   { key: "offer", label: "Offer id", value: (p) => p.offer_id },
   { key: "lang", label: "Language / label", value: (p) => p.product_id.split(":").slice(1, 3).join("/") },
-  { key: "status", label: "Status", value: (p) => (p.status ? STATUS_RANK[p.status] : null), first: "asc" },
-  { key: "issues", label: "Issues", value: (p) => p.codes.length, className: "px-3" },
+  { key: "status", label: "Status", value: (p) => (p.status ? STATUS_RANK[p.status] : null), first: "asc",
+    exportValue: (p) => (p.status ? STATUS_LABEL[p.status] : null) },
+  { key: "issues", label: "Issues", value: (p) => p.codes.length, className: "px-3", exportValue: (p) => p.codes.join(" | ") },
+  { key: "link", label: "", csv: "Link", exportValue: (p) => p.link },
 ];
 
 function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCode: (c: string) => void }) {
   const [status, setStatus] = useState("all");
   const [text, setText] = useState("");
   const filtered = useMemo(() => filterIssueProducts(b.issue_products, code, status, text), [b.issue_products, code, status, text]);
-  const { sorted: shown, header } = useSortable(filtered, PRODUCT_COLUMNS);
+  const { sorted: shown, header, exportButton } = useSortable(filtered, PRODUCT_COLUMNS);
   const label = (c: string) => issueLabel(b.issues.find((i) => i.code === c) ?? { code: c, description: null });
   return (
     <div className="space-y-2">
@@ -225,11 +232,12 @@ function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCod
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search title or offer id" aria-label="Search products"
           className="rounded border border-slate-300 px-2 py-1" />
         <span className="text-xs text-slate-500">{shown.length} of {b.issue_products.length}</span>
+        {exportButton(`${b.name} Merchant Center products with issues`)}
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
-            <tr>{PRODUCT_COLUMNS.map((c) => header(c))}</tr>
+            <tr>{PRODUCT_COLUMNS.filter((c) => c.key !== "link").map((c) => header(c))}</tr>
           </thead>
           <tbody>
             {shown.slice(0, 300).map((p) => {
@@ -265,8 +273,10 @@ const OFFER_COLUMNS: Column<Offer>[] = [
 ];
 
 function TopProducts({ b }: { b: BrandMerchant }) {
-  const { sorted, header } = useSortable(b.offers, OFFER_COLUMNS);
+  const { sorted, header, exportButton } = useSortable(b.offers, OFFER_COLUMNS);
   return (
+    <div className="space-y-2">
+    <div className="flex justify-end">{exportButton(`${b.name} Merchant Center top products`)}</div>
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500">
@@ -287,6 +297,7 @@ function TopProducts({ b }: { b: BrandMerchant }) {
           {b.offers.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-slate-500">No Shopping clicks or impressions in this period.</td></tr>}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }
@@ -329,9 +340,8 @@ function BrandBlock({ b }: { b: BrandMerchant }) {
   );
 }
 
-export default function PerformancePage() {
+function MerchantCenterTab({ days }: { days: number }) {
   const { me, brand } = useSession();
-  const [days, setDays] = useState(28);
   const [data, setData] = useState<MerchantCenter | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -349,25 +359,42 @@ export default function PerformancePage() {
     };
   }, [me, brand, days]);
 
+  return (
+    <div className="space-y-4">
+      {data && <p className="max-w-4xl text-xs text-slate-400">{data.note}</p>}
+      {error && <p role="status" className="text-sm text-red-700">{error}</p>}
+      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
+      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+    </div>
+  );
+}
+
+const TABS = [["ads", "Google Ads"], ["merchant", "Merchant Center"]] as const;
+
+export default function PerformancePage() {
+  const { me } = useSession();
+  const [days, setDays] = useState(28);
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("ads");
   if (!me) return null;
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Performance Marketing</h1>
-      <div role="tablist" className="flex gap-1 border-b border-slate-200 text-sm">
-        <button type="button" role="tab" aria-selected className="-mb-px border-b-2 border-slate-900 px-3 py-1.5 font-medium">Merchant Center</button>
-        <span className="px-3 py-1.5 text-slate-400" title="Coming in Phase 3">Google Ads (soon)</span>
-      </div>
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        {data ? <p className="max-w-4xl text-xs text-slate-400">{data.note}</p> : <span />}
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded border border-slate-300 px-2 py-1 text-sm" aria-label="Period">
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200">
+        <div role="tablist" className="flex gap-1 text-sm">
+          {TABS.map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+              className={`-mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="mb-1 rounded border border-slate-300 px-2 py-1 text-sm" aria-label="Period">
           <option value={7}>Last 7 days</option>
           <option value={28}>Last 28 days</option>
           <option value={90}>Last 3 months</option>
         </select>
       </div>
-      {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {tab === "ads" ? <GoogleAdsTab days={days} /> : <MerchantCenterTab days={days} />}
     </section>
   );
 }

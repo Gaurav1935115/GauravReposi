@@ -86,10 +86,11 @@ function BrandBlock({ b }: { b: BrandSummary }) {
 }
 
 export default function ExecutiveDashboard() {
-  const { me, brand, period } = useSession();
+  const { me, brand } = useSession();
+  const [period, setPeriod] = useState("last_30");
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const used = apiPeriod(period);
+  const used = apiPeriod(period); // every option offered is supported; this guards a stale value
 
   useEffect(() => {
     if (!me) return;
@@ -109,11 +110,16 @@ export default function ExecutiveDashboard() {
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Executive Dashboard</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-semibold">Executive Dashboard</h1>
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period"
+            className="rounded border border-slate-300 px-2 py-1 text-sm">
+            {Object.entries(SUPPORTED_PERIODS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        </div>
         {data && (
           <p className="text-sm text-slate-500">
             {SUPPORTED_PERIODS[data.period]}: {data.start} to {data.end}, compared with {data.compare_start} to {data.compare_end}.
-            {used !== period && " The selected period isn't available yet, so this shows the last 7 days."}
           </p>
         )}
         {data && <p className="text-xs text-slate-400">{data.note} Hover a figure for its source and freshness.</p>}
