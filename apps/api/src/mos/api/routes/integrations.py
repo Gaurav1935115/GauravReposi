@@ -42,6 +42,16 @@ SERVICE_ACCOUNT_AUTH = {"search_console"}
 SERVICE_ACCOUNT_REF = "none:service-account"
 # Search Console data changes daily; syncing more often only re-reads the same days.
 MIN_FREQUENCY_MINUTES = {"search_console": 720, "dataforseo": 1440}
+TEST_FAILED = {
+    "shopify": "Connection test failed: check the token and app scopes",
+    "search_console": (
+        "Connection test failed: add the runtime service account to the property in Search Console"
+    ),
+    "dataforseo": (
+        "Connection test failed: DataForSEO rejected the login or password. Use the API login and "
+        "API password from app.dataforseo.com → API Access (not the account sign-in password)"
+    ),
+}
 DOMAIN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 
 
@@ -309,7 +319,7 @@ async def test_connection(
             conn.last_error_message = None
         else:
             conn.last_error_at = datetime.now(UTC)
-            conn.last_error_message = "Connection test failed: check the token and app scopes"
+            conn.last_error_message = TEST_FAILED.get(conn.integration_key, TEST_FAILED["shopify"])
     except (UnsupportedIntegration, Exception) as e:  # noqa: BLE001
         conn.status = "error"
         conn.last_error_at = datetime.now(UTC)

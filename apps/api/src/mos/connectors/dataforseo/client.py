@@ -42,7 +42,9 @@ class DataForSEOClient:
         max_retries: int = 3,
         backoff_seconds: float = 2.0,
     ) -> None:
-        self._auth = httpx.BasicAuth(login, password)
+        # Secret values often carry a trailing newline (`echo ... | gcloud secrets create`), which breaks
+        # Basic auth; neither a login nor a password ends in whitespace.
+        self._auth = httpx.BasicAuth(login.strip(), password.strip())
         self._transport = transport
         self.max_retries = max_retries
         self.backoff_seconds = backoff_seconds

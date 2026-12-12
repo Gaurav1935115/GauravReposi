@@ -106,6 +106,18 @@ async def test_budget_stops_before_exceeding_cap() -> None:
     assert c.spent() == Decimal("0.012")
 
 
+async def test_credentials_are_stripped() -> None:
+    seen: list[str] = []
+
+    def api(req: httpx.Request) -> httpx.Response:
+        seen.append(req.headers["authorization"])
+        return httpx.Response(200, json={"status_code": 20000, "tasks": []})
+
+    client = DataForSEOClient("login\n", " pw\n", transport=httpx.MockTransport(api))
+    await client.user_data()
+    assert seen == [httpx.BasicAuth("login", "pw")._auth_header]
+
+
 async def test_auth_and_api_errors() -> None:
     def unauthorised(req: httpx.Request) -> httpx.Response:
         return httpx.Response(401)
