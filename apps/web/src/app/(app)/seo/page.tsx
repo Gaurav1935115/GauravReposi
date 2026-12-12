@@ -35,7 +35,8 @@ const RANK_COLUMNS: Column<KeywordRank>[] = [
   { key: "best", label: "Best", value: (k) => k.best_rank, first: "asc" },
   { key: "history", label: "History" },
   { key: "url", label: "Ranking page", value: (k) => k.url },
-  { key: "competitors", label: "Top competitors", className: "pr-3" },
+  { key: "competitors", label: "Top competitors", className: "pr-3", exportValue: (k) => k.competitors.join(", ") },
+  { key: "device", label: "", csv: "Device", exportValue: (k) => k.device },
 ];
 
 function Tile({ label, value }: { label: string; value: number }) {
@@ -53,7 +54,7 @@ function BrandBlock({ b }: { b: BrandRanks }) {
   const [query, setQuery] = useState("");
   const countries = useMemo(() => [...new Set(b.keywords.map((k) => k.country))].sort(), [b.keywords]);
   const filtered = useMemo(() => filterAndSort(b.keywords, filter, "rank", country, query), [b.keywords, filter, country, query]);
-  const { sorted: shown, header } = useSortable(filtered, RANK_COLUMNS);
+  const { sorted: shown, header, exportButton } = useSortable(filtered, RANK_COLUMNS);
   const s = b.summary;
 
   return (
@@ -101,12 +102,13 @@ function BrandBlock({ b }: { b: BrandRanks }) {
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search keywords"
               className="rounded border border-slate-300 px-2 py-1" aria-label="Search keywords" />
             <span className="text-xs text-slate-500">{shown.length} of {b.keywords.length}</span>
+            {exportButton(`${b.name} keyword rankings`)}
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr>{RANK_COLUMNS.map((c) => header(c))}</tr>
+                <tr>{RANK_COLUMNS.filter((c) => c.key !== "device").map((c) => header(c))}</tr>
               </thead>
               <tbody>
                 {shown.map((k) => {

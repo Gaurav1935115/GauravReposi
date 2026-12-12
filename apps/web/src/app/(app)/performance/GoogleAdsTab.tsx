@@ -157,12 +157,13 @@ function campaignColumns(b: BrandAds): Column<Campaign>[] {
   ];
 }
 
-function SearchBox({ value, onChange, label, shown, total }: { value: string; onChange: (v: string) => void; label: string; shown: number; total: number }) {
+function SearchBox({ value, onChange, label, shown, total, children }: { value: string; onChange: (v: string) => void; label: string; shown: number; total: number; children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label}
         className="w-72 rounded border border-slate-300 px-2 py-1" aria-label={label} />
       <span className="text-xs text-slate-500">{shown === total ? `${total} shown` : `${shown} of ${total} shown`}</span>
+      {children}
     </div>
   );
 }
@@ -171,11 +172,13 @@ function Campaigns({ b }: { b: BrandAds }) {
   const [text, setText] = useState("");
   const cols = useMemo(() => campaignColumns(b), [b]);
   const rows = useMemo(() => b.campaigns.filter((c) => matches(text, c.name, c.channel && channelLabel(c.channel))), [b.campaigns, text]);
-  const { sorted, header } = useSortable(rows, cols);
+  const { sorted, header, exportButton } = useSortable(rows, cols);
   if (b.campaigns.length === 0) return <p className="text-sm text-slate-500">No campaign spend in this period.</p>;
   return (
     <div className="space-y-2">
-    <SearchBox value={text} onChange={setText} label="Search campaigns" shown={rows.length} total={b.campaigns.length} />
+    <SearchBox value={text} onChange={setText} label="Search campaigns" shown={rows.length} total={b.campaigns.length}>
+      {exportButton(`${b.name} Google Ads campaigns ${b.start} to ${b.end}`)}
+    </SearchBox>
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
         <thead className="bg-slate-50 text-left text-xs text-slate-500">
@@ -234,12 +237,14 @@ function EntityTable({ b, kind }: { b: BrandAds; kind: Kind }) {
   const kw = kind === "keywords";
   const cols = useMemo(() => entityColumns(kind, b), [kind, b]);
   const rows = useMemo(() => all.filter((e) => matches(text, e.name, e.campaign, e.ad_group)), [all, text]);
-  const { sorted, header } = useSortable(rows, cols);
+  const { sorted, header, exportButton } = useSortable(rows, cols);
   if (all.length === 0) return <p className="text-sm text-slate-500">No {kw ? "keyword" : "ad group"} data in this period.</p>;
   return (
     <div className="space-y-2">
       <SearchBox value={text} onChange={setText} label={kw ? "Search keywords, ad groups or campaigns" : "Search ad groups or campaigns"}
-        shown={rows.length} total={all.length} />
+        shown={rows.length} total={all.length}>
+        {exportButton(`${b.name} Google Ads ${kw ? "keywords" : "ad groups"} ${b.start} to ${b.end}`)}
+      </SearchBox>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
           <thead className="bg-slate-50 text-left text-xs text-slate-500">
@@ -291,7 +296,7 @@ function Terms({ b }: { b: BrandAds }) {
     () => b.terms.filter((t) => (!onlyWasted || t.wasted) && t.search_term.toLowerCase().includes(text.trim().toLowerCase())),
     [b.terms, onlyWasted, text],
   );
-  const { sorted, header } = useSortable(rows, TERM_COLUMNS);
+  const { sorted, header, exportButton } = useSortable(rows, TERM_COLUMNS);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -303,6 +308,7 @@ function Terms({ b }: { b: BrandAds }) {
         <span className="text-xs text-slate-500">
           {sorted.length} shown · top {b.terms.length} of {b.terms_total} terms by spend
         </span>
+        {exportButton(`${b.name} Google Ads search terms ${b.start} to ${b.end}`)}
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">

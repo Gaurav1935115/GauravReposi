@@ -158,16 +158,19 @@ function Overview({ b }: { b: BrandMerchant }) {
 
 const ISSUE_COLUMNS: Column<Issue>[] = [
   { key: "issue", label: "Issue", value: (i) => issueLabel(i), className: "px-3 py-2" },
-  { key: "effect", label: "Effect", value: (i) => (i.servability === "disapproved" ? 0 : 1), first: "asc" },
+  { key: "effect", label: "Effect", value: (i) => (i.servability === "disapproved" ? 0 : 1), first: "asc",
+    exportValue: (i) => (i.servability === "disapproved" ? "Stops showing" : "Warning") },
   { key: "attribute", label: "Attribute", value: (i) => i.attribute },
   { key: "products", label: "Products", value: (i) => i.products, className: "text-right" },
   { key: "offers", label: "Offer ids", value: (i) => i.offers, className: "text-right" },
-  { key: "fix", label: "How to fix", className: "px-3" },
+  { key: "fix", label: "How to fix", className: "px-3", exportValue: (i) => i.documentation },
 ];
 
 function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => void }) {
-  const { sorted, header } = useSortable(b.issues, ISSUE_COLUMNS);
+  const { sorted, header, exportButton } = useSortable(b.issues, ISSUE_COLUMNS);
   return (
+    <div className="space-y-2">
+    <div className="flex justify-end">{exportButton(`${b.name} Merchant Center issues`)}</div>
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500">
@@ -194,6 +197,7 @@ function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => voi
         </tbody>
       </table>
     </div>
+    </div>
   );
 }
 
@@ -202,15 +206,17 @@ const PRODUCT_COLUMNS: Column<IssueProduct>[] = [
   { key: "title", label: "Product", value: (p) => p.title, className: "px-3 py-2" },
   { key: "offer", label: "Offer id", value: (p) => p.offer_id },
   { key: "lang", label: "Language / label", value: (p) => p.product_id.split(":").slice(1, 3).join("/") },
-  { key: "status", label: "Status", value: (p) => (p.status ? STATUS_RANK[p.status] : null), first: "asc" },
-  { key: "issues", label: "Issues", value: (p) => p.codes.length, className: "px-3" },
+  { key: "status", label: "Status", value: (p) => (p.status ? STATUS_RANK[p.status] : null), first: "asc",
+    exportValue: (p) => (p.status ? STATUS_LABEL[p.status] : null) },
+  { key: "issues", label: "Issues", value: (p) => p.codes.length, className: "px-3", exportValue: (p) => p.codes.join(" | ") },
+  { key: "link", label: "", csv: "Link", exportValue: (p) => p.link },
 ];
 
 function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCode: (c: string) => void }) {
   const [status, setStatus] = useState("all");
   const [text, setText] = useState("");
   const filtered = useMemo(() => filterIssueProducts(b.issue_products, code, status, text), [b.issue_products, code, status, text]);
-  const { sorted: shown, header } = useSortable(filtered, PRODUCT_COLUMNS);
+  const { sorted: shown, header, exportButton } = useSortable(filtered, PRODUCT_COLUMNS);
   const label = (c: string) => issueLabel(b.issues.find((i) => i.code === c) ?? { code: c, description: null });
   return (
     <div className="space-y-2">
@@ -226,11 +232,12 @@ function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCod
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search title or offer id" aria-label="Search products"
           className="rounded border border-slate-300 px-2 py-1" />
         <span className="text-xs text-slate-500">{shown.length} of {b.issue_products.length}</span>
+        {exportButton(`${b.name} Merchant Center products with issues`)}
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
-            <tr>{PRODUCT_COLUMNS.map((c) => header(c))}</tr>
+            <tr>{PRODUCT_COLUMNS.filter((c) => c.key !== "link").map((c) => header(c))}</tr>
           </thead>
           <tbody>
             {shown.slice(0, 300).map((p) => {
@@ -266,8 +273,10 @@ const OFFER_COLUMNS: Column<Offer>[] = [
 ];
 
 function TopProducts({ b }: { b: BrandMerchant }) {
-  const { sorted, header } = useSortable(b.offers, OFFER_COLUMNS);
+  const { sorted, header, exportButton } = useSortable(b.offers, OFFER_COLUMNS);
   return (
+    <div className="space-y-2">
+    <div className="flex justify-end">{exportButton(`${b.name} Merchant Center top products`)}</div>
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500">
@@ -288,6 +297,7 @@ function TopProducts({ b }: { b: BrandMerchant }) {
           {b.offers.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-slate-500">No Shopping clicks or impressions in this period.</td></tr>}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

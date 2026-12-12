@@ -98,7 +98,7 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
     { key: "moved", label: "Moved", value: (s) => s.position_change, className: "pr-3 text-right" },
     ...(extra ? [{ key: "extra", label: extra.head, value: extra.value, className: "pl-3 pr-3" }] : []),
   ], [head, extra]);
-  const { sorted: shown, header } = useSortable(filtered, columns);
+  const { sorted: shown, header, exportButton } = useSortable(filtered, columns);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -107,6 +107,7 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" aria-label={`Filter ${title}`}
             className="rounded border border-slate-300 px-2 py-0.5 text-sm" />
         )}
+        {rows.length > 0 && exportButton(`Search Console ${title}`)}
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">

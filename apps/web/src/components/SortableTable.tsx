@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode, type ThHTMLAttributes } from "react";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { nextSort, sortRows, type Dir, type Sort, type Value } from "@/lib/sort";
 
 export type Column<T> = {
@@ -9,6 +10,8 @@ export type Column<T> = {
   value?: (r: T) => Value; // omit for a column that can't be sorted
   first?: Dir; // direction of the first click; default: high-to-low for numbers, A-Z for text
   className?: string;
+  csv?: string; // header in exported files when `label` isn't plain text
+  exportValue?: (r: T) => Value; // value in exported files; default `value`
 };
 
 /** Sorting state for a table. `sorted` is the rows in the chosen order; `header` renders a <th>. */
@@ -37,5 +40,18 @@ export function useSortable<T>(rows: T[], columns: Column<T>[], initial: Sort<st
       </th>
     );
   };
-  return { sorted, header, sort };
+  /** Downloads `rows` (default: the sorted rows on screen) as CSV, one column per sortable or exportable column. */
+  const exportCsv = (name: string, all: T[] = sorted) => {
+    const cols = columns.filter((c) => c.exportValue ?? c.value);
+    const head = cols.map((c) => c.csv ?? (typeof c.label === "string" ? c.label : c.key));
+    downloadCsv(name, toCsv(head, all.map((r) => cols.map((c) => (c.exportValue ?? c.value)!(r)))));
+  };
+  const exportButton = (name: string, all?: T[]) => (
+    <button type="button" onClick={() => exportCsv(name, all)} disabled={(all ?? sorted).length === 0}
+      className="ml-auto inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+      title={`Download ${(all ?? sorted).length} rows as CSV (opens in Excel or Google Sheets)`}>
+      <span aria-hidden>⤓</span> Export CSV
+    </button>
+  );
+  return { sorted, header, sort, exportCsv, exportButton };
 }
