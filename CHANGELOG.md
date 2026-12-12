@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed (DataForSEO sign-in)
+- DataForSEO login and password are trimmed before use: secrets created with `echo` end in a newline, which made DataForSEO reject them.
+- A failed connection test now says what to check for each integration (it always gave the Shopify hint about tokens and app scopes).
 ### Fixed (keyword form)
 - Keyword lines accept country names as well as codes ("Germany", "UK", "USA" → DE, GB, US), and searches default to the country's main language (German for Germany, Japanese for Japan) instead of always English. An optional fourth column sets the language. Bad lines are summarised in one message instead of one error per line. A pasted header row ("keyword | country | device") is skipped.
 - Integrations page: a form's result or error shows under that form only (it appeared under all three add-forms).
