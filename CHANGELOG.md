@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Competitor Intelligence v1)
+- Competitor Intelligence page (read-only; nothing contacts any site). A weekly check (Mondays 09:30 IST) or Run now (integrations.manage) with a progress bar pulls from DataForSEO Labs for one Google market per brand: each tracked competitor's and the brand's search footprint (keywords, top 3, page one, page two, estimated monthly visits and traffic value), the change since the previous check, suggested competitors (sites sharing the most keywords), the **keyword gap** (a competitor on page one, the brand not in the top 100) and **outranked** keywords (both rank, competitor higher), merged across competitors, limited to topic words and without branded keywords. "What changed" lists the big moves (visits ±5%, page-one keywords ±10, new gap and outranked keywords).
+- Sub-tabs Overview, Keyword gap, Outranked, Suggested competitors, Settings (competitors, market, topic words, monthly budget, weekly on/off); every table sortable, searchable, exportable, 50 rows per page. Estimates are labelled as DataForSEO's.
+- Spend capped per brand per month (default US$10, about US$0.75 per check with 8 competitors). `GET /api/v1/competitors`, `PUT /api/v1/competitors/settings`, `POST /api/v1/competitors/runs`; worker tasks `competitors_run`, `competitors_weekly`; migration 0010; every change audited (D20).
 ### Changed (icons on menus and tabs)
 - Every sidebar menu item and every sub-tab now has an icon before its name (Lucide line icons, `lucide-react`), in light and dark mode; the active item's icon takes the highlight colour. Sub-tab icons come from one shared map (`components/TabIcon.tsx`), so the same tab key shows the same icon on every page.
 ### Added (Backlink Intelligence v1)

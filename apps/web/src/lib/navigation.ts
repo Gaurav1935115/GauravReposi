@@ -10,7 +10,7 @@ export const NAV: NavItem[] = [
   { href: "/ai-visibility", label: "AI Visibility", phase: 1 },
   { href: "/content", label: "Content Studio", phase: 1 }, // briefs, drafts, checks and approval; translation and Shopify drafts later
   { href: "/backlinks", label: "Backlink Intelligence", phase: 1 },
-  { href: "/competitors", label: "Competitor Intelligence", phase: 3 },
+  { href: "/competitors", label: "Competitor Intelligence", phase: 1 }, // search competitors first; price watch later
   { href: "/creative", label: "Creative Studio", phase: 4 },
   { href: "/customers", label: "Customer Marketing", phase: 4 },
   { href: "/conversion", label: "Conversion Intelligence", phase: 1 }, // order reconciliation first

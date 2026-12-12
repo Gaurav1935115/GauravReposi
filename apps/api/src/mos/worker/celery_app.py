@@ -34,6 +34,10 @@ app.conf.update(
             "task": "mos.worker.tasks.backlinks_weekly",
             "schedule": crontab(hour=9, minute=0, day_of_week=1),
         },
+        "competitors-weekly": {
+            "task": "mos.worker.tasks.competitors_weekly",
+            "schedule": crontab(hour=9, minute=30, day_of_week=1),
+        },
     },
 )
 app.autodiscover_tasks(["mos.worker"])
