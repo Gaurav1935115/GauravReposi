@@ -25,6 +25,10 @@ vars:
   # BigQuery Data Transfer tables don't exist yet is skipped at run time and picked up once they do.
   google_ads_accounts: { "3481271595": etravelsim, "9761552799": matrix }
   google_ads_dataset: google_ads_data
+  # Merchant Center id -> brand (BigQuery Data Transfer into <source_project>.merchant_center; both
+  # confirmed 2026-12-12 from the account data: 492245114 = etravelsim.com, 744548012 = matrix.in).
+  merchant_center_accounts: { "492245114": etravelsim, "744548012": matrix }
+  merchant_center_dataset: merchant_center
   # Days of GA4 export to re-read on each incremental run (late-arriving events, export restatements).
   ga4_lookback_days: 3
 

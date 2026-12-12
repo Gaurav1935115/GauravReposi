@@ -2,6 +2,19 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Merchant Center)
+- Performance Marketing is now live with a Merchant Center tab, per brand. Its sub-tabs:
+  - Overview: products, share fully approved, disapproved or limited, pending, issues to fix, a status bar, and Shopping clicks, impressions and CTR against the previous period with a daily trend.
+  - Issues: grouped, with what stops products showing listed first and Google help links.
+  - Products with issues: filter by issue, status or text.
+  - Top products: by Shopping clicks.
+- dbt staging models over the Merchant Center BigQuery Data Transfer in `visa-xo3lly.merchant_center`:
+  - `stg_merchant_center__products`: the newest snapshot, with a derived status of approved, limited, disapproved, pending or not listed.
+  - `stg_merchant_center__product_issues`.
+  - `stg_merchant_center__product_performance_daily`.
+  - Accounts are mapped to brands in `merchant_center_accounts` (492245114 = ETravelSim, 744548012 = Matrix). An account without tables is skipped.
+- `GET /api/v1/merchant-center?days=&brand_id=`; arithmetic in `mos.metrics.merchant_center` (unit-tested).
+- Read-only. Nothing is changed in Merchant Center; fixes are made in Shopify or Merchant Center.
 ### Added (Search Console on the SEO page)
 - SEO Intelligence now has two tabs, Search Console (new) and Keyword rankings. Search Console has sub-tabs (Overview, Opportunities, Top queries, Top pages, Countries & devices) and shows, per brand: clicks, impressions, click-through rate and average position against the previous period of the same length; a daily trend for one measure at a time with hover values; opportunities (queries at average positions 4–20 with enough impressions); top queries and top pages with clicks, change, CTR, position and positions moved; countries and devices. 7, 28, 90 or 180 days.
 - The period ends on the newest *complete* Search Console day (one fetched after the day ended in Pacific time), so a partly loaded latest day never looks like a drop.
