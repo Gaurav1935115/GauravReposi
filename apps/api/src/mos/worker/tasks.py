@@ -184,3 +184,67 @@ async def _content_generate(piece_id: uuid.UUID, job: str) -> dict[str, Any]:
     )
     async with SessionLocal() as db:
         return await run_job(db, get_mart_reader(), gateway, piece_id, job)
+
+
+@app.task(name="mos.worker.tasks.ai_answers_run")
+def ai_answers_run(run_id: str) -> dict[str, Any]:
+    """AI Visibility: ask every tracked prompt on every enabled assistant for one brand."""
+    return asyncio.run(_ai_answers_run(uuid.UUID(run_id)))
+
+
+async def _ai_answers_run(run_id: uuid.UUID) -> dict[str, Any]:
+    from mos.ai_visibility.service import NoCredentials, dataforseo_client, run_answers
+    from mos.db import SessionLocal
+    from mos.models import AiAnswerRun, Brand
+
+    async with SessionLocal() as db:
+        run = await db.get(AiAnswerRun, run_id)
+        brand = await db.get(Brand, run.brand_id) if run else None
+        if run is None or brand is None:
+            return {"skipped": "not found"}
+        try:
+            client = await dataforseo_client(db, brand)
+            return await run_answers(db, client, run_id)
+        except NoCredentials as e:
+            run.status, run.message, run.finished_at = "failed", str(e), datetime.now(UTC)
+            await db.commit()
+            return {"error": "no credentials"}
+        except Exception as e:
+            await db.rollback()
+            run = await db.get(AiAnswerRun, run_id)
+            if run is not None:
+                run.status, run.finished_at = "failed", datetime.now(UTC)
+                run.message = f"Run failed ({type(e).__name__})."
+                await db.commit()
+            raise
+
+
+@app.task(name="mos.worker.tasks.ai_answers_weekly")
+def ai_answers_weekly() -> dict[str, Any]:
+    """Weekly AI answers check for every brand with tracked prompts and the weekly schedule on."""
+    return asyncio.run(_ai_answers_weekly())
+
+
+async def _ai_answers_weekly() -> dict[str, Any]:
+    from sqlalchemy import select
+
+    from mos.ai_visibility.service import settings_for, start_run
+    from mos.db import SessionLocal
+    from mos.models import AiPrompt, Brand
+
+    started = []
+    async with SessionLocal() as db:
+        brands = (await db.scalars(select(Brand).where(Brand.active))).all()
+        for b in brands:
+            if not (await settings_for(db, b)).weekly:
+                continue
+            if not await db.scalar(
+                select(AiPrompt.id).where(AiPrompt.brand_id == b.id, AiPrompt.active).limit(1)
+            ):
+                continue
+            run = await start_run(db, b, "schedule", None, datetime.now(UTC))
+            if run is not None:
+                await db.commit()
+                app.send_task("mos.worker.tasks.ai_answers_run", args=[str(run.id)])
+                started.append(b.slug)
+    return {"started": started}

@@ -25,6 +25,11 @@ app.conf.update(
             "task": "mos.worker.tasks.run_recommendations",
             "schedule": crontab(hour=7, minute=45),
         },
+        # AI Visibility: tracked prompts on each assistant, Mondays 08:30 IST (capped per brand per month).
+        "ai-answers-weekly": {
+            "task": "mos.worker.tasks.ai_answers_weekly",
+            "schedule": crontab(hour=8, minute=30, day_of_week=1),
+        },
     },
 )
 app.autodiscover_tasks(["mos.worker"])

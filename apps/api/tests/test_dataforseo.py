@@ -161,3 +161,24 @@ async def test_auth_and_api_errors() -> None:
         [b async for b in connector(unauthorised).incremental_sync(None)]
     with pytest.raises(DataForSEOError):
         [b async for b in connector(bad_status).incremental_sync(None)]
+
+
+async def test_llm_response_request_shape_and_cost() -> None:
+    bodies: list[tuple[str, dict[str, Any]]] = []
+
+    def api(req: httpx.Request) -> httpx.Response:
+        bodies.append((req.url.path, json.loads(req.content)[0]))
+        result = {"model_name": "sonar", "items": [{"sections": [{"text": "Hi", "annotations": []}]}]}
+        task = {"status_code": 20000, "cost": 0.007, "result": [result]}
+        return httpx.Response(200, json={"status_code": 20000, "cost": 0.007, "tasks": [task]})
+
+    client = DataForSEOClient("login", "pw", transport=httpx.MockTransport(api), backoff_seconds=0)
+    r = await client.llm_response(platform="perplexity", model="sonar", prompt="x" * 600, country="US")
+    assert r["model_name"] == "sonar" and client.usage.cost_usd == Decimal("0.007")
+    await client.llm_response(platform="chat_gpt", model="gpt-4.1-mini", prompt="best esim", country="IN")
+    await client.llm_response(platform="gemini", model="gemini-2.5-flash", prompt="best esim", country="IN")
+    (p1, b1), (p2, b2), (p3, b3) = bodies
+    assert p1.endswith("/ai_optimization/perplexity/llm_responses/live") and len(b1["user_prompt"]) == 500
+    assert "web_search" not in b1 and b1["web_search_country_iso_code"] == "US"
+    assert b2["web_search"] is True and b2["web_search_country_iso_code"] == "IN"
+    assert b3["web_search"] is True and "web_search_country_iso_code" not in b3

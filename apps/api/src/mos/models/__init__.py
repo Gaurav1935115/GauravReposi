@@ -1,4 +1,5 @@
 from mos.models.actions import Recommendation, RecommendationComment
+from mos.models.ai_visibility import AiAnswer, AiAnswerRun, AiPrompt, AiVisibilitySettings
 from mos.models.base import Base
 from mos.models.content import ContentPiece, ContentPieceVersion
 from mos.models.integrations import (
@@ -24,6 +25,10 @@ from mos.models.tenancy import (
 )
 
 __all__ = [
+    "AiAnswer",
+    "AiAnswerRun",
+    "AiPrompt",
+    "AiVisibilitySettings",
     "ApiUsage",
     "DataQualityCheck",
     "IntegrationConnection",
