@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (AI Visibility: AI referral traffic)
+- AI Visibility page, AI traffic tab: GA4 sessions referred by AI assistants (ChatGPT, Perplexity, Gemini, Copilot, Claude, Meta AI, DeepSeek, Grok, Mistral, You.com), with share of all sessions, purchases, conversion rate against the site average, GA4 revenue, a daily trend with the previous period dotted, sessions by assistant, and sortable, searchable, exportable breakdowns by assistant, landing page, country and device. `GET /api/v1/ai-visibility/traffic`; assistant patterns in `mos.metrics.ai_traffic` (same rules in SQL and Python, unit-tested). Figures are a floor: links opened without a source count as Direct in GA4.
+- The website trend chart and breakdown table are now shared components (`WebTrend`, `WebBreakdown`).
 ### Added (Content Studio v1)
 - Content Studio page: create an article from a target keyword (or pick an idea from Search Console queries at positions 4-20), the AI writes a brief, you review or edit it, then the AI writes the draft (meta title and description, slug, H1, Markdown body, FAQ). Writing runs in the worker with a live progress indicator; the page updates by itself.
 - The AI sees only the brand's approved Knowledge Base entries, matching Shopify product facts and (as untrusted data) related Search Console queries; the Sources tab shows exactly what it was given.
