@@ -11,6 +11,7 @@ from mos.api.routes import (
     admin,
     auth,
     dashboard,
+    google_connect,
     health,
     integrations,
     me,
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(me.router)
     app.include_router(admin.router)
     app.include_router(system.router)
+    app.include_router(google_connect.router)  # before integrations' /{cid} routes
     app.include_router(integrations.router)
     app.include_router(webhooks.router)
     app.include_router(dashboard.router)

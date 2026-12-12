@@ -160,6 +160,7 @@ class ConnectionOut(BaseModel):
     keywords: list[dict[str, Any]] | None = None
     monthly_budget_usd: str | None = None
     running: RunningOut | None = None
+    google_account: str | None = None  # Search Console connected with a person's Google sign-in
 
 
 def _locked(c: IntegrationConnection) -> bool:
@@ -228,6 +229,9 @@ async def _out(db: AsyncSession, c: IntegrationConnection) -> ConnectionOut:
         usage_30d=usage,
         quality=quality,
         running=running,
+        google_account=(c.config or {}).get("google_account")
+        if (c.config or {}).get("auth") == "oauth"
+        else None,
         keywords=(c.config or {}).get("keywords"),
         monthly_budget_usd=(c.config or {}).get("monthly_budget_usd"),
     )

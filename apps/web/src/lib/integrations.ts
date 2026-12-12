@@ -19,6 +19,7 @@ export type Connection = {
   keywords?: Keyword[] | null;
   monthly_budget_usd?: string | null;
   running?: Running | null;
+  google_account?: string | null;
 };
 
 export type Running = { kind: string; started_at: string; progress_done: number | null; progress_total: number | null };

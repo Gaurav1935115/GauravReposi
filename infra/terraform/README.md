@@ -58,6 +58,29 @@ done
 The connection uses `login_ref = gsm:projects/visa-xo3lly/secrets/dataforseo-login/versions/latest` and
 `secret_ref = gsm:projects/visa-xo3lly/secrets/dataforseo-password/versions/latest`.
 
+## Search Console via Google sign-in ("Connect with Google")
+
+Google currently refuses to add new service accounts (mos-runtime) as Search Console users, so a brand
+manager connects with their own Google account instead (read-only). One-time setup, in the staging project:
+
+1. **OAuth client redirect URI.** Google Cloud console › APIs & Services › Credentials › the web client
+   used for sign-in (`211682635194-0oo1…`) › Authorised redirect URIs › add
+   `https://mos-web-nr6w6wljhq-el.a.run.app/integrations/google/callback` › Save.
+2. **Client secret.** On the same client, copy the client secret, then in Cloud Shell:
+   ```sh
+   printf '%s' 'PASTE-CLIENT-SECRET' | gcloud secrets versions add mos-google-oauth-client-secret \
+     --project=marketing-os-staging-517405 --data-file=-
+   ```
+   (`printf`, not `echo`, so no newline is stored.) Terraform creates the secret empty and gives the
+   runtime account read access; the value never goes into Terraform state or the repo.
+3. **Consent screen scope.** APIs & Services › OAuth consent screen › Data access › add
+   `https://www.googleapis.com/auth/webmasters.readonly`. With an *Internal* app no Google review is needed.
+
+Then in the app: Integrations › Connect a Search Console property › choose the brand, enter the property
+(`sc-domain:etravelsim.com`) › **Connect with Google**. Refresh tokens are stored as versions of
+`mos-gsc-oauth-tokens` (the runtime account may add and read versions). Revoke at
+https://myaccount.google.com/permissions.
+
 ## Warehouse transforms (dbt)
 `warehouse/dbt` is built into the `dbt` image and runs as the `mos-dbt` Cloud Run job (`dbt build`: models, then
 tests), started hourly at :20 (Asia/Kolkata) by the `mos-dbt` Cloud Scheduler job. It writes `mos_stg` and

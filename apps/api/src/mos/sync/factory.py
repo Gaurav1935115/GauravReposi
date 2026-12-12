@@ -8,6 +8,7 @@ from mos.connectors.dataforseo.client import DataForSEOClient
 from mos.connectors.dataforseo.connector import DEFAULT_BUDGET_USD, DataForSEOConnector
 from mos.connectors.search_console.client import SearchConsoleClient, TokenSource, adc_token_source
 from mos.connectors.search_console.connector import SearchConsoleConnector
+from mos.connectors.search_console.oauth import RefreshTokenSource
 from mos.connectors.shopify.auth import ClientCredentialsToken, StaticToken, TokenProvider
 from mos.connectors.shopify.client import ShopifyClient
 from mos.connectors.shopify.connector import ShopifyConnector
@@ -34,8 +35,17 @@ def build_connector(conn: IntegrationConnection, secrets: SecretStore | None = N
             customer_ids=(conn.config or {}).get("customer_ids"),
         )
     if conn.integration_key == "search_console":
-        # The runtime service account reads the property; nothing is stored behind secret_ref.
-        return SearchConsoleConnector(SearchConsoleClient(conn.external_account_id, gsc_token_source()))
+        if (conn.config or {}).get("auth") == "oauth":
+            # Connected with a person's Google sign-in: their refresh token is behind secret_ref.
+            token: TokenSource = RefreshTokenSource(
+                client_id=settings.oidc_client_id,
+                client_secret=secrets.get(settings.google_oauth_client_secret_ref),
+                refresh_token=secrets.get(conn.secret_ref),
+            )
+        else:
+            # The runtime service account reads the property; nothing is stored behind secret_ref.
+            token = gsc_token_source()
+        return SearchConsoleConnector(SearchConsoleClient(conn.external_account_id, token))
     if conn.integration_key == "dataforseo":
         config = conn.config or {}
         dfs = DataForSEOClient(secrets.get(str(config["login_ref"])), secrets.get(conn.secret_ref))
