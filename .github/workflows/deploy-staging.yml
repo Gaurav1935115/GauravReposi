@@ -40,11 +40,15 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_wrapper: false }
       - run: terraform init -input=false
-      # Registry first, so the images have somewhere to go on the very first deploy.
+      # Registry first, so the images have somewhere to go on the very first deploy. The BigQuery
+      # table targets cover the `moved` block in modules/platform/main.tf: Terraform refuses a targeted
+      # apply that leaves out moved resources.
       - run: >-
           terraform apply -input=false -auto-approve
           -target=module.platform.google_project_service.enabled
           -target=module.platform.google_artifact_registry_repository.mos
+          -target=module.platform.google_bigquery_table.fx_ecb_rates
+          -target=module.platform.google_bigquery_table.raw_table
       - name: Build and push images
         working-directory: .
         run: |
