@@ -2,6 +2,12 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Sprint 5, part 3: DataForSEO rank tracking)
+- `dataforseo` connector: once a day, each tracked keyword's Google organic position for the brand's domain (first 20 results, desktop or mobile, 16 countries), the ranking URL and the top ten organic domains. "Not in the top 20" is stored as a null rank, never guessed. Past rankings can't be fetched, so tracking starts on the day it's connected.
+- Monthly budget per connection (default US$50): calls stop before the month's recorded DataForSEO cost would pass it, with a `budget_stopped` data-quality warning. `api_usage.cost_usd` now records real provider cost.
+- Integrations API: create a DataForSEO connection (domain, login and password secret references, keywords, budget); `PUT /api/v1/integrations/{id}/keywords` replaces keywords and budget (audited).
+- Integrations page: "Track keyword rankings" form, tracked-keyword editor and 30-day spend against budget.
+- dbt `stg_dataforseo__serp_rank_daily`; Terraform pre-creates `raw_dataforseo.serp_rank_daily`.
 ### Fixed (staging deploy)
 - Staging deploys failed from PR 17 on (they never reached the build step): the first, targeted `terraform apply` left out the BigQuery tables named in the FX `moved` block, which Terraform refuses. The targeted apply now includes them. Staging was still running the PR 16 build.
 ### Added (Sprint 5, part 2: more rules and AI explanations)

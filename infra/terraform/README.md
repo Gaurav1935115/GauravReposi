@@ -45,6 +45,19 @@ gcloud secrets add-iam-policy-binding shopify-app-client-secret --project=visa-x
 
 Connections then use `secret_ref = gsm:projects/visa-xo3lly/secrets/shopify-app-client-secret/versions/latest`.
 
+DataForSEO (keyword rankings) reads its API login and password the same way:
+
+```bash
+for s in dataforseo-login dataforseo-password; do
+  gcloud secrets add-iam-policy-binding "$s" --project=visa-xo3lly \
+    --member=serviceAccount:mos-runtime@marketing-os-staging-517405.iam.gserviceaccount.com \
+    --role=roles/secretmanager.secretAccessor
+done
+```
+
+The connection uses `login_ref = gsm:projects/visa-xo3lly/secrets/dataforseo-login/versions/latest` and
+`secret_ref = gsm:projects/visa-xo3lly/secrets/dataforseo-password/versions/latest`.
+
 ## Warehouse transforms (dbt)
 `warehouse/dbt` is built into the `dbt` image and runs as the `mos-dbt` Cloud Run job (`dbt build`: models, then
 tests), started hourly at :20 (Asia/Kolkata) by the `mos-dbt` Cloud Scheduler job. It writes `mos_stg` and

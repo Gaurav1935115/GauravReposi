@@ -140,7 +140,9 @@ resource "google_bigquery_dataset" "raw" {
 # Created up front (same schema the sink uses) so dbt's sources exist before a connector's first sync; a
 # missing source table would fail every `dbt build`.
 locals {
-  raw_tables = toset(["fx.ecb_rates", "search_console.site_daily", "search_console.page_query_daily"])
+  raw_tables = toset([
+    "fx.ecb_rates", "search_console.site_daily", "search_console.page_query_daily", "dataforseo.serp_rank_daily",
+  ])
 }
 
 moved {

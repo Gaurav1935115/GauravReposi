@@ -56,6 +56,16 @@ models:
       - name: impressions
         data_tests: [not_null]
 
+  - name: stg_dataforseo__serp_rank_daily
+    description: Google organic rank per brand x day x keyword x country x device (DataForSEO; null rank = not in the checked depth).
+    columns:
+      - name: rank_key
+        data_tests: [unique, not_null]
+      - name: brand
+        data_tests: [not_null]
+      - name: keyword
+        data_tests: [not_null]
+
   - name: stg_search_console__page_query_daily
     description: Top Search Console page x query pairs per brand and day (newest sync per day).
     columns:

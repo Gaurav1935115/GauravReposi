@@ -224,6 +224,42 @@ def test_integrations_api_permissions_and_actions(monkeypatch: pytest.MonkeyPatc
     no_secret.pop("secret_ref")
     assert o.post("/api/v1/integrations", json=no_secret, headers=csrf(o)).status_code == 422
 
+    # DataForSEO: domain normalised, keywords validated, daily minimum, budget default, keyword updates.
+    dfs = {
+        "brand_id": ids["etravelsim"],
+        "integration_key": "dataforseo",
+        "external_account_id": "https://www.ETravelSim.com/",
+        "secret_ref": "gsm:projects/p/secrets/dataforseo-password/versions/latest",
+        "login_ref": "gsm:projects/p/secrets/dataforseo-login/versions/latest",
+        "keywords": [{"keyword": "Europe eSIM", "country": "US"}],
+    }
+    r = o.post("/api/v1/integrations", json=dfs, headers=csrf(o))
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert d["external_account_id"] == "etravelsim.com" and d["sync_frequency_minutes"] == 1440
+    assert d["monthly_budget_usd"] == "50" and d["keywords"][0]["keyword"] == "europe esim"
+    for bad_dfs in (
+        {**dfs, "external_account_id": "other.example.org", "keywords": [{"keyword": "x", "country": "ZZ"}]},
+        {**dfs, "external_account_id": "other2.example.org", "login_ref": "plain-login"},
+        {**dfs, "external_account_id": "not a domain"},
+    ):
+        assert o.post("/api/v1/integrations", json=bad_dfs, headers=csrf(o)).status_code == 422
+    r = o.put(
+        f"/api/v1/integrations/{d['id']}/keywords",
+        json={
+            "keywords": [{"keyword": "japan esim", "country": "IN", "device": "mobile"}],
+            "monthly_budget_usd": 20,
+        },
+        headers=csrf(o),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["keywords"] == [
+        {"keyword": "japan esim", "country": "IN", "device": "mobile", "language": "en"}
+    ]
+    assert r.json()["monthly_budget_usd"] == "20"
+    r = o.put(f"/api/v1/integrations/{conn['id']}/keywords", json={"keywords": []}, headers=csrf(o))
+    assert r.status_code == 422  # not a DataForSEO connection
+
     # A Matrix-only analyst can't see or touch the ETravelSim connection.
     uid = o.post("/api/v1/admin/users", json={"email": "analyst@matrix.in"}, headers=csrf(o)).json()["id"]
     o.put(
@@ -305,3 +341,35 @@ def test_shopify_webhook(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (
         c.post(f"/api/v1/webhooks/shopify/{uuid.uuid4()}", content=body, headers=headers).status_code == 401
     )
+
+
+async def test_budget_capped_connector_gets_month_spend_and_cost_is_recorded() -> None:
+    from decimal import Decimal
+
+    from mos.connectors.dataforseo.client import DataForSEOClient
+    from mos.connectors.dataforseo.connector import DataForSEOConnector, normalise_keywords
+    from tests.test_dataforseo import Api
+
+    cid = make_connection()
+    made: list[DataForSEOConnector] = []
+
+    def factory(_: IntegrationConnection) -> DataForSEOConnector:
+        client = DataForSEOClient("l", "p", transport=httpx.MockTransport(Api()))
+        kws = normalise_keywords([{"keyword": "europe esim", "country": "US"}])
+        c = DataForSEOConnector(client, target_domain="etravelsim.com", keywords=kws)
+        made.append(c)
+        return c
+
+    async with SessionLocal() as db:
+        run = await run_sync(db, cid, kind="incremental", connector_factory=factory, sink=MemorySink())
+        assert run.status == "succeeded" and run.rows_valid == 1
+    with psycopg.connect(DB) as c:
+        row = c.execute(
+            "select unit, calls, cost_usd from api_usage where connection_id = %s", (cid,)
+        ).fetchone()
+        c.execute("update integration_connections set cursor = '{}'::jsonb where id = %s", (cid,))
+    assert row is not None and (row[0], row[1], row[2]) == ("usd", 1, Decimal("0.0040"))
+    async with SessionLocal() as db:
+        await run_sync(db, cid, kind="incremental", connector_factory=factory, sink=MemorySink())
+    # The second run started from what the first spent this month.
+    assert made[0].month_spent_usd == 0 and made[1].month_spent_usd == Decimal("0.0040")

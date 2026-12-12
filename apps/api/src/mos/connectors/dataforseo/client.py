@@ -1,0 +1,115 @@
+"""Minimal DataForSEO client: Google organic SERP, live mode, one task per call.
+
+Auth is HTTP Basic with the API login and password, both read from Secret Manager. Every response
+reports what DataForSEO charged (`cost`, USD); `Usage` adds it up so the connector can hold a budget.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+import httpx
+
+API = "https://api.dataforseo.com/v3"
+SERP_PATH = "/serp/google/organic/live/regular"
+
+
+class DataForSEOError(Exception):
+    pass
+
+
+class DataForSEOAuthError(DataForSEOError):
+    """Wrong login or password (HTTP 401 or API status 40100/40101)."""
+
+
+@dataclass
+class Usage:
+    calls: int = 0
+    points: float = 0.0  # USD charged, as a float: the engine records it as `units` (unit "usd")
+    cost_usd: Decimal = Decimal(0)
+
+
+class DataForSEOClient:
+    def __init__(
+        self,
+        login: str,
+        password: str,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        max_retries: int = 3,
+        backoff_seconds: float = 2.0,
+    ) -> None:
+        self._auth = httpx.BasicAuth(login, password)
+        self._transport = transport
+        self.max_retries = max_retries
+        self.backoff_seconds = backoff_seconds
+        self.usage = Usage()
+
+    async def _post(self, path: str, body: list[dict[str, Any]]) -> dict[str, Any]:
+        async with httpx.AsyncClient(
+            base_url=API, auth=self._auth, transport=self._transport, timeout=120
+        ) as http:
+            for attempt in range(self.max_retries + 1):
+                resp = await http.post(path, json=body)
+                if resp.status_code == 401:
+                    raise DataForSEOAuthError("DataForSEO rejected the login or password")
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
+                    await asyncio.sleep(self.backoff_seconds * 2**attempt)
+                    continue
+                if resp.status_code >= 400:
+                    raise DataForSEOError(f"DataForSEO HTTP {resp.status_code}")
+                data: dict[str, Any] = resp.json()
+                self.usage.calls += 1
+                cost = Decimal(str(data.get("cost") or 0))
+                self.usage.cost_usd += cost
+                self.usage.points = float(self.usage.cost_usd)
+                code = int(data.get("status_code") or 0)
+                if code in (40100, 40101):
+                    raise DataForSEOAuthError(str(data.get("status_message")))
+                if code != 20000:
+                    raise DataForSEOError(f"DataForSEO status {code}: {data.get('status_message')}")
+                return data
+        raise DataForSEOError("DataForSEO retries exhausted")  # pragma: no cover
+
+    async def serp(
+        self, *, keyword: str, location_code: int, language_code: str, device: str, depth: int
+    ) -> dict[str, Any]:
+        """Return the single task's first result (raises if the task itself failed)."""
+        task = {
+            "keyword": keyword,
+            "location_code": location_code,
+            "language_code": language_code,
+            "device": device,
+            "depth": depth,
+            # Defaults to true from 21 Dec 2026 and adds a page's charge; we don't need it.
+            "resolve_poisoned_results": False,
+        }
+        data = await self._post(SERP_PATH, [task])
+        tasks = data.get("tasks") or []
+        if not tasks:
+            raise DataForSEOError("DataForSEO returned no task")
+        t = tasks[0]
+        if int(t.get("status_code") or 0) != 20000:
+            raise DataForSEOError(f"DataForSEO task status {t.get('status_code')}: {t.get('status_message')}")
+        results = t.get("result") or []
+        if not results:
+            raise DataForSEOError("DataForSEO task returned no result")
+        result: dict[str, Any] = results[0]
+        return result
+
+    async def user_data(self) -> dict[str, Any]:
+        async with httpx.AsyncClient(
+            base_url=API, auth=self._auth, transport=self._transport, timeout=30
+        ) as http:
+            resp = await http.get("/appendix/user_data")
+        if resp.status_code == 401:
+            raise DataForSEOAuthError("DataForSEO rejected the login or password")
+        if resp.status_code >= 400:
+            raise DataForSEOError(f"DataForSEO HTTP {resp.status_code}")
+        data: dict[str, Any] = resp.json()
+        if int(data.get("status_code") or 0) in (40100, 40101):
+            raise DataForSEOAuthError(str(data.get("status_message")))
+        return data

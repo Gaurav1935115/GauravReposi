@@ -58,7 +58,7 @@ Every connector implements: `auth()`, `test_connection()`, `scopes_granted()`, `
 | C5 | Google Ads API access (Cloud project with Basic access) + OAuth by a user with access to all brand accounts / MCC id; ETravelSim Ads account id | Gaurav | Needed |
 | C6 | GA4 property ids for Matrix; enable GA4→BigQuery export (daily + streaming) for both brands | Gaurav | Needed |
 | C7 | Search Console: verify matrix.in; add `mos-runtime@…` as a Restricted user on both properties; enable bulk data export to BigQuery for both (`searchconsole_<brand>` datasets in visa-xo3lly) | Gaurav | Needed |
-| C8 | DataForSEO API credentials for server use | Gaurav | Needed (connector exists) |
+| C8 | DataForSEO API credentials for server use | Gaurav | Stored as `dataforseo-login` / `dataforseo-password` in visa-xo3lly (2026-12-12); runtime needs secretAccessor |
 | C9 | Google Workspace OIDC client for SSO | IT | Needed |
 | C10 | AI provider API keys (Anthropic, OpenAI, Google) with monthly caps | Gaurav | Needed |
 | C11 | Merchant Center id for Matrix | Gaurav | Later (Ph2) |

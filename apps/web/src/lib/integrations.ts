@@ -16,7 +16,39 @@ export type Connection = {
   data_status: "live" | "cached" | "unavailable";
   usage_30d: Record<string, number>;
   quality: { check: string; status: string; observed: string; expected: string }[];
+  keywords?: Keyword[] | null;
+  monthly_budget_usd?: string | null;
 };
+
+export type Keyword = { keyword: string; country: string; device?: string; language?: string };
+
+/**
+ * Parse one keyword per line as "keyword | country | device", e.g. "europe esim | US | mobile".
+ * Device defaults to desktop. Lines without a two-letter country are reported, not guessed.
+ */
+export function parseKeywords(text: string): { keywords: Keyword[]; errors: string[] } {
+  const keywords: Keyword[] = [];
+  const errors: string[] = [];
+  text.split("\n").forEach((line, i) => {
+    const parts = line.split("|").map((p) => p.trim());
+    if (!parts[0]) return;
+    const [keyword, country, device] = parts;
+    if (!country || !/^[A-Za-z]{2}$/.test(country)) {
+      errors.push(`Line ${i + 1}: add a two-letter country, e.g. "${keyword} | US"`);
+      return;
+    }
+    if (device && !["desktop", "mobile"].includes(device.toLowerCase())) {
+      errors.push(`Line ${i + 1}: device must be desktop or mobile`);
+      return;
+    }
+    keywords.push({ keyword, country: country.toUpperCase(), device: (device || "desktop").toLowerCase() });
+  });
+  return { keywords, errors };
+}
+
+export function formatKeywords(keywords: Keyword[] | null | undefined): string {
+  return (keywords ?? []).map((k) => `${k.keyword} | ${k.country} | ${k.device ?? "desktop"}`).join("\n");
+}
 
 export type Run = {
   id: string;
