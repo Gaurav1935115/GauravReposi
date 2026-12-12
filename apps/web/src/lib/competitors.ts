@@ -3,12 +3,21 @@
 import type { Competitor } from "@/lib/backlinks";
 
 export type CompetitorSettings = {
-  competitors: Competitor[];
   location_name: string;
   markets: string[];
-  topic_words: string[];
   monthly_budget_usd: string;
   weekly: boolean;
+};
+/** One market in one search language: its own competitors and topic words. */
+export type MarketSettings = {
+  key: string;
+  label: string;
+  market: string;
+  language_code: string;
+  language_name: string;
+  competitors: Competitor[];
+  topic_words: string[];
+  saved: boolean;
 };
 export type Snapshot = {
   name: string;
@@ -27,7 +36,7 @@ export type Snapshot = {
   prev_etv: number | null;
   prev_top10: number | null;
 };
-export type Market = { name: string; tracked: boolean; checked_at: string | null; running: boolean };
+export type Market = { name: string; label: string; tracked: boolean; checked_at: string | null; running: boolean };
 export type Suggestion = { domain: string; shared_keywords: number; avg_position: number | null; keywords: number; etv: number };
 export type KeywordRow = {
   keyword: string;
@@ -59,11 +68,13 @@ export type Competitors = {
   name: string;
   domain: string;
   settings: CompetitorSettings;
-  locations: string[];
+  locations: { key: string; label: string }[];
   markets: Market[];
   market: string;
+  market_settings: MarketSettings;
   checked_at: string | null;
   location_name: string | null;
+  language_code: string | null;
   previous_checked_at: string | null;
   snapshots: Snapshot[];
   history: { checked_at: string; values: Record<string, number | null> }[];
@@ -78,6 +89,8 @@ export type Competitors = {
   running: boolean;
   month_spend_usd: string;
   can_manage: boolean;
+  countries: { market: string; languages: { code: string; name: string }[] }[];
+  tracked_settings: MarketSettings[];
   source: string;
   data_status: "cached" | "unavailable";
   note: string;

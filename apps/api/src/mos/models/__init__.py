@@ -11,6 +11,7 @@ from mos.models.backlinks import (
 from mos.models.base import Base
 from mos.models.competitors import (
     CompetitorKeyword,
+    CompetitorMarket,
     CompetitorRun,
     CompetitorSettings,
     CompetitorSnapshot,
@@ -59,6 +60,7 @@ __all__ = [
     "AuditLog",
     "Base",
     "CompetitorKeyword",
+    "CompetitorMarket",
     "CompetitorRun",
     "CompetitorSettings",
     "CompetitorSnapshot",

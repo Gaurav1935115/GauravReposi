@@ -1,4 +1,5 @@
-"""Runs one competitor check for one brand through DataForSEO Labs (Google, live).
+"""Runs one competitor check for one brand in one market through DataForSEO Labs (Google, live). Each
+market has its own competitors, topic words and search language (CompetitorMarket).
 
 Steps: the search footprint of the brand and each competitor; suggested competitors (domains sharing
 the most keywords with the brand); per competitor, the keywords it ranks for on page one where the brand
@@ -25,6 +26,7 @@ from mos.connectors.dataforseo.client import DataForSEOAuthError, DataForSEOErro
 from mos.models import (
     Brand,
     CompetitorKeyword,
+    CompetitorMarket,
     CompetitorRun,
     CompetitorSettings,
     CompetitorSnapshot,
@@ -65,6 +67,28 @@ async def settings_for(db: AsyncSession, brand: Brand) -> CompetitorSettings:
     return s or default_settings(brand)
 
 
+async def market_settings(db: AsyncSession, brand: Brand, key: str) -> CompetitorMarket:
+    """The competitors and topic words of one market in one language (key: analysis.target_key). An
+    entry not saved yet starts with the brand's default competitors and topic words (not stored)."""
+    market, language = ca.parse_target(key)
+    m = await db.scalar(
+        select(CompetitorMarket).where(
+            CompetitorMarket.brand_id == brand.id,
+            CompetitorMarket.market == market,
+            CompetitorMarket.language_code == language,
+        )
+    )
+    if m is not None:
+        return m
+    return CompetitorMarket(
+        brand_id=brand.id,
+        market=market,
+        language_code=language,
+        competitors=[dict(c) for c in ca.DEFAULT_COMPETITORS.get(brand.slug, [])],
+        topic_words=list(ca.DEFAULT_TOPIC_WORDS),
+    )
+
+
 def markets_of(cfg: CompetitorSettings) -> list[str]:
     """The markets a brand checks (settings saved before markets existed hold only `location_name`)."""
     return list(cfg.markets or []) or [cfg.location_name]
@@ -84,24 +108,32 @@ def running(run: CompetitorRun | None, now: datetime) -> bool:
     return run is not None and run.status == "running" and now - run.started_at < RUN_TIMEOUT
 
 
-async def latest_run(db: AsyncSession, brand_id: uuid.UUID, market: str) -> CompetitorRun | None:
+def runs_of(key: str) -> Any:
+    """SQL condition: runs of one tracked entry (market + language)."""
+    market, language = ca.parse_target(key)
+    return (CompetitorRun.location_name == market) & (CompetitorRun.language_code == language)
+
+
+async def latest_run(db: AsyncSession, brand_id: uuid.UUID, key: str) -> CompetitorRun | None:
     return await db.scalar(
         select(CompetitorRun)
-        .where(CompetitorRun.brand_id == brand_id, CompetitorRun.location_name == market)
+        .where(CompetitorRun.brand_id == brand_id, runs_of(key))
         .order_by(CompetitorRun.started_at.desc())
         .limit(1)
     )
 
 
 async def start_run(
-    db: AsyncSession, brand: Brand, market: str, trigger: str, user: uuid.UUID | None, now: datetime
+    db: AsyncSession, brand: Brand, key: str, trigger: str, user: uuid.UUID | None, now: datetime
 ) -> CompetitorRun | None:
-    """A new run for one market, or None when one is already running for the brand in that market."""
-    if running(await latest_run(db, brand.id, market), now):
+    """A new run for one market and language, or None when one is already running for that entry."""
+    if running(await latest_run(db, brand.id, key), now):
         return None
+    market, language = ca.parse_target(key)
     run = CompetitorRun(
         brand_id=brand.id,
         location_name=market,
+        language_code=language,
         trigger=trigger,
         status="running",
         started_at=now,
@@ -145,20 +177,19 @@ async def run_competitors(db: AsyncSession, client: LabsClient, run_id: uuid.UUI
         return {"skipped": "brand not found"}
     cfg = await settings_for(db, brand)
     own = ca.clean_domain(brand.primary_domain)
-    comps = [
-        {"name": str(c["name"]), "domain": ca.clean_domain(str(c["domain"]))}
-        for c in (cfg.competitors or [])
-        if c.get("domain")
-    ][: ca.MAX_COMPETITORS]
-    run.location_name = run.location_name or markets_of(cfg)[0]
-    language = ca.MARKETS.get(run.location_name, cfg.language_code)
-    where = {"location_name": run.location_name, "language_code": language}
+    if not run.location_name:
+        run.location_name, run.language_code = ca.parse_target(markets_of(cfg)[0])
+    if run.language_code not in ca.languages(run.location_name):
+        run.language_code = ca.languages(run.location_name)[0]
+    mk = await market_settings(db, brand, ca.target_key(run.location_name, run.language_code))
+    comps = ca.clean_competitors(list(mk.competitors or []), own)
+    where = {"location_name": run.location_name, "language_code": run.language_code}
     run.planned = 1 + len(comps) + 1 + 2 * len(comps)
     await db.commit()
     r = _Runner(db, client, run, Decimal(str(cfg.monthly_budget_usd)))
     now = datetime.now(UTC)
     brands = [(brand.name, own)] + [(c["name"], c["domain"]) for c in comps]
-    topic = ca.topic_regex(list(cfg.topic_words or []))
+    topic = ca.topic_regex(list(mk.topic_words or []))
     no_brands = ca.brand_regex(brands)
     stopped: str | None = None
     try:
