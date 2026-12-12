@@ -193,6 +193,12 @@ class MemStore:
 def test_run_now_queues_once_and_needs_approver(monkeypatch: pytest.MonkeyPatch) -> None:
     from mos.api.routes import actions as actions_routes
 
+    def audits() -> int:
+        with psycopg.connect(DB) as c:
+            row = c.execute("select count(*) from audit_log where action = 'recommendations.run'").fetchone()
+        return int(row[0]) if row else 0
+
+    before = audits()  # audit_log is append-only, so count what this test adds
     store = MemStore()
     queued: list[tuple[str, tuple[Any, ...]]] = []
     monkeypatch.setattr(actions_routes, "enqueue", lambda name, *a: queued.append((name, a)))
@@ -221,6 +227,4 @@ def test_run_now_queues_once_and_needs_approver(monkeypatch: pytest.MonkeyPatch)
             assert v.post("/api/v1/actions/run", headers=csrf(v)).status_code == 403
     finally:
         app.dependency_overrides.pop(actions_routes.state_store, None)
-    with psycopg.connect(DB) as c:
-        n = c.execute("select count(*) from audit_log where action = 'recommendations.run'").fetchone()
-    assert n is not None and n[0] == 1
+    assert audits() == before + 1
