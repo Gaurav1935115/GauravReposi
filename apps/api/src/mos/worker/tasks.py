@@ -186,6 +186,24 @@ async def _content_generate(piece_id: uuid.UUID, job: str) -> dict[str, Any]:
         return await run_job(db, get_mart_reader(), gateway, piece_id, job)
 
 
+@app.task(name="mos.worker.tasks.creative_generate")
+def creative_generate(set_id: str) -> dict[str, Any]:
+    """Creative Studio: write responsive search ad copy for one set (queued from the Creative page)."""
+    return asyncio.run(_creative_generate(uuid.UUID(set_id)))
+
+
+async def _creative_generate(set_id: uuid.UUID) -> dict[str, Any]:
+    from mos.ai_gateway.factory import build_gateway
+    from mos.config import get_settings
+    from mos.creative.service import run_job
+    from mos.db import SessionLocal
+    from mos.metrics.warehouse import get_mart_reader
+
+    gateway = build_gateway(max_tokens=4000, effort="low", budget_usd=get_settings().content_budget_usd)
+    async with SessionLocal() as db:
+        return await run_job(db, get_mart_reader(), gateway, set_id)
+
+
 @app.task(name="mos.worker.tasks.ai_answers_run")
 def ai_answers_run(run_id: str) -> dict[str, Any]:
     """AI Visibility: ask every tracked prompt on every enabled assistant for one brand."""

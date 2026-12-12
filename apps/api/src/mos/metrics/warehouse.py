@@ -98,6 +98,24 @@ ADS_SQL: dict[str, str] = {
                 having cost > 0 or prev_cost > 0 or impressions > 0
                 order by cost desc
                 limit 2000""",
+    "ads": """
+                select a.ad_id, a.ad_group_id, a.ad_group_name as ad_group, a.campaign_name as campaign,
+                  a.ad_status as status, a.ad_strength, a.approval_status, a.final_url, a.path1, a.path2,
+                  a.headlines, a.descriptions, a._fetched_at as fetched_at,
+                  coalesce(s.cost, 0) as cost, coalesce(s.clicks, 0) as clicks,
+                  coalesce(s.impressions, 0) as impressions, coalesce(s.conversions, 0) as conversions,
+                  coalesce(s.conversions_value, 0) as conversions_value,
+                  coalesce(s.prev_cost, 0) as prev_cost
+                from $rsa as a
+                left join (
+                  select ad_group_id, ad_id, $sums, $value
+                  from $ad_daily
+                  where brand = @brand and date between @prev_start and @end
+                  group by ad_group_id, ad_id
+                ) as s using (ad_group_id, ad_id)
+                where a.brand = @brand
+                order by cost desc, impressions desc
+                limit 3000""",
     "terms": """
                 select search_term, any_value(campaign_name) as campaign,
                   any_value(search_term_status) as status, $sums
@@ -453,6 +471,8 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
             "terms": self.terms_table,
             "ad_groups": f"`{project}.mos_stg.stg_google_ads__ad_group_daily`",
             "keywords": f"`{project}.mos_stg.stg_google_ads__keyword_daily`",
+            "rsa": f"`{project}.mos_stg.stg_google_ads__ads`",
+            "ad_daily": f"`{project}.mos_stg.stg_google_ads__ad_daily`",
         }
         self.ga4_tables = {"sessions": f"`{project}.mos_stg.stg_ga4__sessions`"}
         self.recon_tables = {

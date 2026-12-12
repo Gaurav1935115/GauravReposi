@@ -18,6 +18,7 @@ from mos.models.competitors import (
     CompetitorSuggestion,
 )
 from mos.models.content import ContentPiece, ContentPieceVersion
+from mos.models.creative import AdCopySet, AdCopyVersion
 from mos.models.integrations import (
     ApiUsage,
     DataQualityCheck,
@@ -42,6 +43,8 @@ from mos.models.tenancy import (
 )
 
 __all__ = [
+    "AdCopySet",
+    "AdCopyVersion",
     "Opportunity",
     "OpportunityRefresh",
     "AiAnswer",

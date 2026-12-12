@@ -42,6 +42,22 @@ models:
       - name: criterion_id
         data_tests: [not_null]
 
+  - name: stg_google_ads__ads
+    description: >
+      Newest snapshot of each responsive search ad per brand: headlines and descriptions (JSON with
+      Google's per-asset performance label and pinning), ad strength, approval status, final URL.
+    columns:
+      - name: ad_id
+        data_tests: [not_null]
+
+  - name: stg_google_ads__ad_daily
+    description: Google Ads ad x day per brand (account currency).
+    columns:
+      - name: date
+        data_tests: [not_null]
+      - name: ad_id
+        data_tests: [not_null]
+
   - name: stg_ga4__sessions_daily
     description: GA4 sessions, users and purchases per brand x day x default channel group.
     columns:
