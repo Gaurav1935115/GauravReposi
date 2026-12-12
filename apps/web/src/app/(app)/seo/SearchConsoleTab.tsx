@@ -135,7 +135,13 @@ const pageLink = (url: string) => (
   <a href={url} target="_blank" rel="noreferrer noopener" className="text-blue-700 underline" title={url}>{shortUrl(url)}</a>
 );
 
+const VIEWS = [
+  ["overview", "Overview"], ["opportunities", "Opportunities"], ["queries", "Top queries"],
+  ["pages", "Top pages"], ["audience", "Countries & devices"],
+] as const;
+
 function BrandBlock({ b }: { b: BrandSearch }) {
+  const [view, setView] = useState<(typeof VIEWS)[number][0]>("overview");
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -161,40 +167,63 @@ function BrandBlock({ b }: { b: BrandSearch }) {
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {b.totals.map((t) => {
-              const c = changeText(t);
-              return (
-                <div key={t.key} className="rounded-lg border border-slate-200 bg-white px-3 py-2"
-                  title={`Previous period: ${fmt(t.previous, t.unit)}`}>
-                  <p className="text-xs text-slate-500">{t.label}</p>
-                  <p className="text-xl font-semibold">{fmt(t.current, t.unit)}</p>
-                  <p className={`text-xs ${TONE[c.tone]}`}>{c.text}</p>
-                </div>
-              );
-            })}
+          <div role="tablist" aria-label="Search Console views" className="flex flex-wrap gap-1 text-sm">
+            {VIEWS.map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
+                className={`rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                {label}
+              </button>
+            ))}
           </div>
 
-          <Trend b={b} />
+          {view === "overview" && (
+            <>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {b.totals.map((t) => {
+                  const c = changeText(t);
+                  return (
+                    <div key={t.key} className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+                      title={`Previous period: ${fmt(t.previous, t.unit)}`}>
+                      <p className="text-xs text-slate-500">{t.label}</p>
+                      <p className="text-xl font-semibold">{fmt(t.current, t.unit)}</p>
+                      <p className={`text-xs ${TONE[c.tone]}`}>{c.text}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <Trend b={b} />
+            </>
+          )}
 
-          <StatTable title="Opportunities" head="Query" rows={b.opportunities} label={(s) => s.key}
-            extra={{ head: "Page", cell: (s) => (s.top_page ? pageLink(s.top_page) : "—") }}
-            empty={`No queries at positions 4–20 with at least ${b.opportunity_min_impressions.toLocaleString()} impressions.`} />
-          <p className="-mt-2 text-xs text-slate-500">
-            Queries at average positions 4–20 with at least {b.opportunity_min_impressions.toLocaleString()} impressions, most
-            impressions first: already visible, but below the top three. Improving the page that ranks is usually the
-            quickest way to more clicks.
-          </p>
+          {view === "opportunities" && (
+            <>
+              <StatTable title="Opportunities" head="Query" rows={b.opportunities} label={(s) => s.key} filter
+                extra={{ head: "Page", cell: (s) => (s.top_page ? pageLink(s.top_page) : "—") }}
+                empty={`No queries at positions 4–20 with at least ${b.opportunity_min_impressions.toLocaleString()} impressions.`} />
+              <p className="-mt-2 text-xs text-slate-500">
+                Queries at average positions 4–20 with at least {b.opportunity_min_impressions.toLocaleString()} impressions, most
+                impressions first: already visible, but below the top three. Improving the page that ranks is usually the
+                quickest way to more clicks.
+              </p>
+            </>
+          )}
 
-          <StatTable title="Top queries" head="Query" rows={b.queries} label={(s) => s.key} filter
-            extra={{ head: "Page", cell: (s) => (s.top_page ? pageLink(s.top_page) : "—") }} empty="No query data." />
-          <StatTable title="Top pages" head="Page" rows={b.pages} label={(s) => pageLink(s.key)} filter
-            extra={{ head: "Queries", cell: (s) => (s.queries ?? "—").toLocaleString() }} empty="No page data." />
+          {view === "queries" && (
+            <StatTable title="Top queries" head="Query" rows={b.queries} label={(s) => s.key} filter
+              extra={{ head: "Page", cell: (s) => (s.top_page ? pageLink(s.top_page) : "—") }} empty="No query data." />
+          )}
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <StatTable title="Countries" head="Country" rows={b.countries} label={(s) => countryName(s.key)} empty="No country data." />
-            <StatTable title="Devices" head="Device" rows={b.devices} label={(s) => s.key.charAt(0) + s.key.slice(1).toLowerCase()} empty="No device data." />
-          </div>
+          {view === "pages" && (
+            <StatTable title="Top pages" head="Page" rows={b.pages} label={(s) => pageLink(s.key)} filter
+              extra={{ head: "Queries", cell: (s) => (s.queries ?? "—").toLocaleString() }} empty="No page data." />
+          )}
+
+          {view === "audience" && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <StatTable title="Countries" head="Country" rows={b.countries} label={(s) => countryName(s.key)} empty="No country data." />
+              <StatTable title="Devices" head="Device" rows={b.devices} label={(s) => s.key.charAt(0) + s.key.slice(1).toLowerCase()} empty="No device data." />
+            </div>
+          )}
         </>
       )}
     </div>
