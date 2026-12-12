@@ -22,6 +22,7 @@ from mos.api.routes import (
     knowledge,
     me,
     merchant_center,
+    opportunities,
     rankings,
     reconciliation,
     search_console,
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_visibility.router)
     app.include_router(backlinks.router)
     app.include_router(competitors.router)
+    app.include_router(opportunities.router)
     logging.getLogger(__name__).info("api started env=%s", settings.env)
     return app
 
