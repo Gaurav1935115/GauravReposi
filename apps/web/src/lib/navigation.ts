@@ -8,7 +8,7 @@ export const NAV: NavItem[] = [
   { href: "/website", label: "Website Analytics", phase: 1 }, // GA4 export: channels, landing pages, funnel
   { href: "/seo", label: "SEO Intelligence", phase: 1 }, // keyword rankings first; the rest in Phase 2
   { href: "/ai-visibility", label: "AI Visibility", phase: 3 },
-  { href: "/content", label: "Content Studio", phase: 2 },
+  { href: "/content", label: "Content Studio", phase: 1 }, // briefs, drafts, checks and approval; translation and Shopify drafts later
   { href: "/backlinks", label: "Backlink Intelligence", phase: 3 },
   { href: "/competitors", label: "Competitor Intelligence", phase: 3 },
   { href: "/creative", label: "Creative Studio", phase: 4 },

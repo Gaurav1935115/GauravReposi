@@ -2,6 +2,11 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Content Studio v1)
+- Content Studio page: create an article from a target keyword (or pick an idea from Search Console queries at positions 4-20), the AI writes a brief, you review or edit it, then the AI writes the draft (meta title and description, slug, H1, Markdown body, FAQ). Writing runs in the worker with a live progress indicator; the page updates by itself.
+- The AI sees only the brand's approved Knowledge Base entries, matching Shopify product facts and (as untrusted data) related Search Console queries; the Sources tab shows exactly what it was given.
+- Deterministic checks on every draft: each data amount, validity, price and percentage must match a product fact or an approved entry (a mismatch blocks approval); "unlimited" needs a source; superlatives and guarantees are flagged; SEO suggestions for title/description length, keyword placement, headings, length, FAQ and slug.
+- Edit the brief and draft by hand (checks rerun), approve (`content.approve`) or reject, reopen, full history. Approved articles download as Markdown or copy as HTML for the Shopify blog editor; nothing is published automatically. Every change audited. `/api/v1/content/*`, worker task `content_generate`, migration 0007, US$1 AI cap per generation (`CONTENT_BUDGET_USD`).
 ### Added (Knowledge Base v1)
 - Knowledge Base page with a Product facts tab: every Shopify plan with destination, data, validity, calls, eSIM/physical, recharge and price, read from product and variant titles (never guessed; unreadable titles are flagged so they can be fixed in Shopify). Search, filters, sortable columns, CSV export. New dbt view `stg_shopify__product_variants`; `GET /api/v1/knowledge/products`.
 - Brand entries (guidelines, policies, approved claims, glossary, competitors, learnings): draft → approve → archive/restore, version history, source links, search. Editing an approved entry needs re-approval. Every change audited. `GET/POST/PUT /api/v1/knowledge/entries`, `POST .../decision`, `GET .../versions`; migration 0006.

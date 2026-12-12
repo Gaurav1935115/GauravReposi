@@ -160,3 +160,27 @@ async def _due() -> list[uuid.UUID]:
 
     async with SessionLocal() as db:
         return await due_connections(db)
+
+
+@app.task(name="mos.worker.tasks.content_generate")
+def content_generate(piece_id: str, job: str) -> dict[str, Any]:
+    """Content Studio: write the brief or the draft for one article (queued from the Content page)."""
+    return asyncio.run(_content_generate(uuid.UUID(piece_id), job))
+
+
+async def _content_generate(piece_id: uuid.UUID, job: str) -> dict[str, Any]:
+    from mos.ai_gateway.factory import build_gateway
+    from mos.config import get_settings
+    from mos.content.service import run_job
+    from mos.db import SessionLocal
+    from mos.metrics.warehouse import get_mart_reader
+
+    settings = get_settings()
+    # Drafts are long: more output tokens and effort than the Action Centre's one-paragraph explanations.
+    gateway = build_gateway(
+        max_tokens=4000 if job == "brief" else 14000,
+        effort="low" if job == "brief" else "medium",
+        budget_usd=settings.content_budget_usd,
+    )
+    async with SessionLocal() as db:
+        return await run_job(db, get_mart_reader(), gateway, piece_id, job)
