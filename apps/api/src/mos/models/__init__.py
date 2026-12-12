@@ -9,6 +9,13 @@ from mos.models.backlinks import (
     BacklinkSettings,
 )
 from mos.models.base import Base
+from mos.models.competitors import (
+    CompetitorKeyword,
+    CompetitorRun,
+    CompetitorSettings,
+    CompetitorSnapshot,
+    CompetitorSuggestion,
+)
 from mos.models.content import ContentPiece, ContentPieceVersion
 from mos.models.integrations import (
     ApiUsage,
@@ -51,6 +58,11 @@ __all__ = [
     "WebhookEvent",
     "AuditLog",
     "Base",
+    "CompetitorKeyword",
+    "CompetitorRun",
+    "CompetitorSettings",
+    "CompetitorSnapshot",
+    "CompetitorSuggestion",
     "ContentPiece",
     "ContentPieceVersion",
     "KbEntry",

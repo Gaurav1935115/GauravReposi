@@ -12,6 +12,7 @@ from mos.api.routes import (
     ai_visibility,
     auth,
     backlinks,
+    competitors,
     content,
     dashboard,
     google_ads,
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(content.router)
     app.include_router(ai_visibility.router)
     app.include_router(backlinks.router)
+    app.include_router(competitors.router)
     logging.getLogger(__name__).info("api started env=%s", settings.env)
     return app
 

@@ -160,6 +160,22 @@ class DataForSEOClient:
         result: dict[str, Any] = results[0]
         return result
 
+    async def labs(self, endpoint: str, task: dict[str, Any]) -> dict[str, Any]:
+        """One DataForSEO Labs (Google) live call, e.g. `competitors_domain`, `domain_rank_overview`,
+        `domain_intersection`. Returns the task's first result (`items`, `total_count`); an empty
+        result (a domain DataForSEO has no data for) comes back as `{"items": []}`."""
+        data = await self._post(f"/dataforseo_labs/google/{endpoint}/live", [task])
+        tasks = data.get("tasks") or []
+        if not tasks:
+            raise DataForSEOError("DataForSEO returned no task")
+        t = tasks[0]
+        code = int(t.get("status_code") or 0)
+        if code != 20000:
+            raise DataForSEOError(f"DataForSEO task status {code}: {t.get('status_message')}")
+        results = t.get("result") or []
+        result: dict[str, Any] = results[0] if results and results[0] else {"items": []}
+        return result
+
     async def user_data(self) -> dict[str, Any]:
         async with httpx.AsyncClient(
             base_url=API, auth=self._auth, transport=self._transport, timeout=30
