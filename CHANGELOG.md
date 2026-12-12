@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Fixed (rotated secrets)
+- Secret Manager values are cached for 5 minutes instead of for the life of the process, so a rotated secret (for example a corrected DataForSEO password) is picked up without a redeploy.
 ### Fixed (DataForSEO sign-in)
 - DataForSEO login and password are trimmed before use: secrets created with `echo` end in a newline, which made DataForSEO reject them.
 - A failed connection test now says what to check for each integration (it always gave the Shopify hint about tokens and app scopes).
