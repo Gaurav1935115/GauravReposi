@@ -54,6 +54,43 @@ MC_SQL: dict[str, str] = {
                 limit 500""",
 }
 MERCHANT_VIEWS = tuple(MC_SQL)
+_ADS_SUMS = """
+                  sum(if(date >= @start, cost, 0)) as cost, sum(if(date >= @start, clicks, 0)) as clicks,
+                  sum(if(date >= @start, impressions, 0)) as impressions,
+                  sum(if(date >= @start, conversions, 0)) as conversions,
+                  sum(if(date < @start, cost, 0)) as prev_cost,
+                  sum(if(date < @start, clicks, 0)) as prev_clicks,
+                  sum(if(date < @start, conversions, 0)) as prev_conversions"""
+ADS_SQL: dict[str, str] = {
+    "daily": """
+                select date, any_value(currency) as currency, sum(cost) as cost, sum(clicks) as clicks,
+                  sum(impressions) as impressions, sum(conversions) as conversions,
+                  sum(conversions_value) as conversions_value, max(_fetched_at) as fetched_at
+                from $campaigns
+                where brand = @brand and date between @prev_start and @end group by date""",
+    "campaigns": """
+                select campaign_id, any_value(campaign_name) as name, any_value(channel_type) as channel,
+                  any_value(campaign_status) as status, $sums,
+                  sum(if(date >= @start, conversions_value, 0)) as conversions_value,
+                  sum(if(date < @start, conversions_value, 0)) as prev_conversions_value
+                from $campaigns
+                where brand = @brand and date between @prev_start and @end
+                group by campaign_id
+                having cost > 0 or prev_cost > 0 or impressions > 0
+                order by cost desc
+                limit 500""",
+    "terms": """
+                select search_term, any_value(campaign_name) as campaign,
+                  any_value(search_term_status) as status, $sums
+                from $terms
+                where brand = @brand and date between @prev_start and @end
+                group by search_term
+                having cost > 0
+                order by cost desc
+                limit 1000""",
+}
+ADS_SQL = {k: v.replace("$sums", _ADS_SUMS.strip()) for k, v in ADS_SQL.items()}
+ADS_VIEWS = tuple(ADS_SQL)
 CACHE_SECONDS = 300  # marts rebuild hourly; 5 minutes keeps dashboards cheap without going stale
 
 
@@ -94,6 +131,13 @@ class MartReader(Protocol):
         previous period [prev_start, start)."""
         ...
 
+    def google_ads(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        """Google Ads rows for one view (see ADS_VIEWS): daily account totals, campaigns or search terms,
+        each with the previous period [prev_start, start) alongside."""
+        ...
+
 
 class EmptyMartReader:
     """No warehouse configured (dev/test): every KPI is unavailable, never invented."""
@@ -123,6 +167,11 @@ class EmptyMartReader:
     ) -> list[dict[str, Any]]:
         return []
 
+    def google_ads(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return []
+
 
 class StaticMartReader:
     """Tests: serves the rows it was given, filtered like the real query."""
@@ -136,6 +185,7 @@ class StaticMartReader:
         ranks: dict[str, list[dict[str, Any]]] | None = None,
         breakdowns: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
         merchant: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+        ads: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
     ) -> None:
         self.rows = rows
         self.queries = queries or {}
@@ -144,6 +194,7 @@ class StaticMartReader:
         self.ranks = ranks or {}
         self.breakdowns = breakdowns or {}
         self.merchant = merchant or {}
+        self.ads = ads or {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return [r for r in self.rows if r["brand"] in brands and start <= r["date"] <= end]
@@ -170,6 +221,11 @@ class StaticMartReader:
     ) -> list[dict[str, Any]]:
         return self.merchant.get((brand, kind), [])
 
+    def google_ads(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return self.ads.get((brand, kind), [])
+
 
 class BigQueryMartReader:  # pragma: no cover - exercised in staging against a real project
     def __init__(self, project: str, location: str) -> None:
@@ -188,6 +244,10 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
             "performance": f"`{project}.mos_stg.stg_merchant_center__product_performance_daily`",
         }
         self.terms_table = f"`{project}.mos_stg.stg_google_ads__search_term_daily`"
+        self.ads_tables = {
+            "campaigns": f"`{project}.mos_stg.stg_google_ads__campaign_daily`",
+            "terms": self.terms_table,
+        }
         self.products_table = f"`{project}.mos_marts.product_daily`"
         self.ranks_table = f"`{project}.mos_stg.stg_dataforseo__serp_rank_daily`"
         self._cache: dict[tuple[tuple[str, ...], date, date], tuple[float, list[dict[str, Any]]]] = {}
@@ -344,13 +404,32 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
     ) -> list[dict[str, Any]]:
         if kind not in MERCHANT_VIEWS:
             raise ValueError(f"unknown view {kind!r}")
-        key = ("mc", brand, kind, start, end, prev_start)
+        return self._view("mc", MC_SQL[kind], self.mc_tables, brand, kind, start, end, prev_start)
+
+    def google_ads(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        if kind not in ADS_VIEWS:
+            raise ValueError(f"unknown view {kind!r}")
+        return self._view("ads", ADS_SQL[kind], self.ads_tables, brand, kind, start, end, prev_start)
+
+    def _view(
+        self,
+        ns: str,
+        sql: str,
+        tables: dict[str, str],
+        brand: str,
+        kind: str,
+        start: date,
+        end: date,
+        prev_start: date,
+    ) -> list[dict[str, Any]]:
+        key = (ns, brand, kind, start, end, prev_start)
         hit = self._sc_cache.get(key)
         if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
             return hit[1]
-        # Table names come from the fixed dict in __init__; every value is a query parameter.
-        sql = MC_SQL[kind]
-        for name, table in self.mc_tables.items():
+        # Table names come from the fixed dicts in __init__; every value is a query parameter.
+        for name, table in tables.items():
             sql = sql.replace(f"${name}", table)
         bq = self._bq
         job = self.client.query(

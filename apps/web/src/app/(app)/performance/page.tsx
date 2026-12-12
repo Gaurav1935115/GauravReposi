@@ -10,6 +10,7 @@ import {
 import { useSortable, type Column } from "@/components/SortableTable";
 import { changeText, chartPoints, fmt, signed, shortUrl, type Day } from "@/lib/searchConsole";
 import { useSession } from "@/lib/session";
+import GoogleAdsTab from "./GoogleAdsTab";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const STATUS_TONE: Record<ProductStatus, string> = {
@@ -329,9 +330,8 @@ function BrandBlock({ b }: { b: BrandMerchant }) {
   );
 }
 
-export default function PerformancePage() {
+function MerchantCenterTab({ days }: { days: number }) {
   const { me, brand } = useSession();
-  const [days, setDays] = useState(28);
   const [data, setData] = useState<MerchantCenter | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -349,25 +349,42 @@ export default function PerformancePage() {
     };
   }, [me, brand, days]);
 
+  return (
+    <div className="space-y-4">
+      {data && <p className="max-w-4xl text-xs text-slate-400">{data.note}</p>}
+      {error && <p role="status" className="text-sm text-red-700">{error}</p>}
+      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
+      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+    </div>
+  );
+}
+
+const TABS = [["ads", "Google Ads"], ["merchant", "Merchant Center"]] as const;
+
+export default function PerformancePage() {
+  const { me } = useSession();
+  const [days, setDays] = useState(28);
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("ads");
   if (!me) return null;
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Performance Marketing</h1>
-      <div role="tablist" className="flex gap-1 border-b border-slate-200 text-sm">
-        <button type="button" role="tab" aria-selected className="-mb-px border-b-2 border-slate-900 px-3 py-1.5 font-medium">Merchant Center</button>
-        <span className="px-3 py-1.5 text-slate-400" title="Coming in Phase 3">Google Ads (soon)</span>
-      </div>
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        {data ? <p className="max-w-4xl text-xs text-slate-400">{data.note}</p> : <span />}
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded border border-slate-300 px-2 py-1 text-sm" aria-label="Period">
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200">
+        <div role="tablist" className="flex gap-1 text-sm">
+          {TABS.map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+              className={`-mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="mb-1 rounded border border-slate-300 px-2 py-1 text-sm" aria-label="Period">
           <option value={7}>Last 7 days</option>
           <option value={28}>Last 28 days</option>
           <option value={90}>Last 3 months</option>
         </select>
       </div>
-      {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {tab === "ads" ? <GoogleAdsTab days={days} /> : <MerchantCenterTab days={days} />}
     </section>
   );
 }
