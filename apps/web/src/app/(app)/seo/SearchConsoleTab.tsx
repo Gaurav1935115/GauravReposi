@@ -9,6 +9,8 @@ import {
   type BrandSearch, type Metric, type SearchConsole, type Stat,
 } from "@/lib/searchConsole";
 import { useSession } from "@/lib/session";
+import type { Value } from "@/lib/sort";
+import { useSortable, type Column } from "@/components/SortableTable";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const METRICS: [Metric, string][] = [["clicks", "Clicks"], ["impressions", "Impressions"], ["ctr", "Click-through rate"], ["position", "Average position"]];
@@ -80,12 +82,23 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
   head: string;
   rows: Stat[];
   label: (s: Stat) => React.ReactNode;
-  extra?: { head: string; cell: (s: Stat) => React.ReactNode };
+  extra?: { head: string; cell: (s: Stat) => React.ReactNode; value: (s: Stat) => Value };
   empty: string;
   filter?: boolean;
 }) {
   const [q, setQ] = useState("");
-  const shown = q ? rows.filter((r) => r.key.toLowerCase().includes(q.toLowerCase())) : rows;
+  const filtered = useMemo(() => (q ? rows.filter((r) => r.key.toLowerCase().includes(q.toLowerCase())) : rows), [rows, q]);
+  const columns = useMemo((): Column<Stat>[] => [
+    { key: "key", label: head, value: (s) => s.key, className: "px-3 py-2" },
+    { key: "clicks", label: "Clicks", value: (s) => s.clicks, className: "text-right" },
+    { key: "change", label: "Change", value: (s) => s.click_change, className: "text-right" },
+    { key: "impressions", label: "Impressions", value: (s) => s.impressions, className: "text-right" },
+    { key: "ctr", label: "CTR", value: (s) => s.ctr, className: "text-right" },
+    { key: "position", label: "Position", value: (s) => s.position, first: "asc", className: "text-right" },
+    { key: "moved", label: "Moved", value: (s) => s.position_change, className: "pr-3 text-right" },
+    ...(extra ? [{ key: "extra", label: extra.head, value: extra.value, className: "pl-3 pr-3" }] : []),
+  ], [head, extra]);
+  const { sorted: shown, header } = useSortable(filtered, columns);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -98,13 +111,7 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
-            <tr>
-              <th className="px-3 py-2">{head}</th>
-              <th className="text-right">Clicks</th><th className="text-right">Change</th>
-              <th className="text-right">Impressions</th><th className="text-right">CTR</th>
-              <th className="text-right">Position</th><th className="pr-3 text-right">Moved</th>
-              {extra && <th className="pl-3 pr-3">{extra.head}</th>}
-            </tr>
+            <tr>{columns.map((c) => header(c))}</tr>
           </thead>
           <tbody>
             {shown.map((s) => (
@@ -134,6 +141,9 @@ function StatTable({ title, head, rows, label, extra, empty, filter }: {
 const pageLink = (url: string) => (
   <a href={url} target="_blank" rel="noreferrer noopener" className="text-blue-700 underline" title={url}>{shortUrl(url)}</a>
 );
+
+const PAGE_EXTRA = { head: "Page", cell: (s: Stat) => (s.top_page ? pageLink(s.top_page) : "—"), value: (s: Stat) => s.top_page };
+const QUERIES_EXTRA = { head: "Queries", cell: (s: Stat) => (s.queries ?? "—").toLocaleString(), value: (s: Stat) => s.queries };
 
 const VIEWS = [
   ["overview", "Overview"], ["opportunities", "Opportunities"], ["queries", "Top queries"],
@@ -198,7 +208,7 @@ function BrandBlock({ b }: { b: BrandSearch }) {
           {view === "opportunities" && (
             <>
               <StatTable title="Opportunities" head="Query" rows={b.opportunities} label={(s) => s.key} filter
-                extra={{ head: "Page", cell: (s) => (s.top_page ? pageLink(s.top_page) : "—") }}
+                extra={PAGE_EXTRA}
                 empty={`No queries at positions 4–20 with at least ${b.opportunity_min_impressions.toLocaleString()} impressions.`} />
               <p className="-mt-2 text-xs text-slate-500">
                 Queries at average positions 4–20 with at least {b.opportunity_min_impressions.toLocaleString()} impressions, most
@@ -210,12 +220,12 @@ function BrandBlock({ b }: { b: BrandSearch }) {
 
           {view === "queries" && (
             <StatTable title="Top queries" head="Query" rows={b.queries} label={(s) => s.key} filter
-              extra={{ head: "Page", cell: (s) => (s.top_page ? pageLink(s.top_page) : "—") }} empty="No query data." />
+              extra={PAGE_EXTRA} empty="No query data." />
           )}
 
           {view === "pages" && (
             <StatTable title="Top pages" head="Page" rows={b.pages} label={(s) => pageLink(s.key)} filter
-              extra={{ head: "Queries", cell: (s) => (s.queries ?? "—").toLocaleString() }} empty="No page data." />
+              extra={QUERIES_EXTRA} empty="No page data." />
           )}
 
           {view === "audience" && (

@@ -5,8 +5,9 @@ import { api, ApiError } from "@/lib/api";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import {
   filterIssueProducts, issueLabel, STATUS_HELP, STATUS_LABEL,
-  type BrandMerchant, type MerchantCenter, type ProductStatus,
+  type BrandMerchant, type Issue, type IssueProduct, type MerchantCenter, type Offer, type ProductStatus,
 } from "@/lib/merchantCenter";
+import { useSortable, type Column } from "@/components/SortableTable";
 import { changeText, chartPoints, fmt, signed, shortUrl, type Day } from "@/lib/searchConsole";
 import { useSession } from "@/lib/session";
 
@@ -154,15 +155,25 @@ function Overview({ b }: { b: BrandMerchant }) {
   );
 }
 
+const ISSUE_COLUMNS: Column<Issue>[] = [
+  { key: "issue", label: "Issue", value: (i) => issueLabel(i), className: "px-3 py-2" },
+  { key: "effect", label: "Effect", value: (i) => (i.servability === "disapproved" ? 0 : 1), first: "asc" },
+  { key: "attribute", label: "Attribute", value: (i) => i.attribute },
+  { key: "products", label: "Products", value: (i) => i.products, className: "text-right" },
+  { key: "offers", label: "Offer ids", value: (i) => i.offers, className: "text-right" },
+  { key: "fix", label: "How to fix", className: "px-3" },
+];
+
 function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => void }) {
+  const { sorted, header } = useSortable(b.issues, ISSUE_COLUMNS);
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500">
-          <tr><th className="px-3 py-2">Issue</th><th>Effect</th><th>Attribute</th><th className="text-right">Products</th><th className="text-right">Offer ids</th><th className="px-3">How to fix</th></tr>
+          <tr>{ISSUE_COLUMNS.map((c) => header(c))}</tr>
         </thead>
         <tbody>
-          {b.issues.map((i) => (
+          {sorted.map((i) => (
             <tr key={`${i.code}|${i.servability}`} className="border-t border-slate-100 align-top">
               <td className="px-3 py-1.5">
                 <button type="button" className="text-left text-blue-700 underline" onClick={() => onPick(i.code)} title={i.code}>{issueLabel(i)}</button>
@@ -185,10 +196,20 @@ function Issues({ b, onPick }: { b: BrandMerchant; onPick: (code: string) => voi
   );
 }
 
+const STATUS_RANK: Record<string, number> = { disapproved: 0, limited: 1, pending: 2, not_listed: 3, approved: 4 };
+const PRODUCT_COLUMNS: Column<IssueProduct>[] = [
+  { key: "title", label: "Product", value: (p) => p.title, className: "px-3 py-2" },
+  { key: "offer", label: "Offer id", value: (p) => p.offer_id },
+  { key: "lang", label: "Language / label", value: (p) => p.product_id.split(":").slice(1, 3).join("/") },
+  { key: "status", label: "Status", value: (p) => (p.status ? STATUS_RANK[p.status] : null), first: "asc" },
+  { key: "issues", label: "Issues", value: (p) => p.codes.length, className: "px-3" },
+];
+
 function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCode: (c: string) => void }) {
   const [status, setStatus] = useState("all");
   const [text, setText] = useState("");
-  const shown = filterIssueProducts(b.issue_products, code, status, text);
+  const filtered = useMemo(() => filterIssueProducts(b.issue_products, code, status, text), [b.issue_products, code, status, text]);
+  const { sorted: shown, header } = useSortable(filtered, PRODUCT_COLUMNS);
   const label = (c: string) => issueLabel(b.issues.find((i) => i.code === c) ?? { code: c, description: null });
   return (
     <div className="space-y-2">
@@ -208,7 +229,7 @@ function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCod
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
-            <tr><th className="px-3 py-2">Product</th><th>Offer id</th><th>Language / label</th><th>Status</th><th className="px-3">Issues</th></tr>
+            <tr>{PRODUCT_COLUMNS.map((c) => header(c))}</tr>
           </thead>
           <tbody>
             {shown.slice(0, 300).map((p) => {
@@ -234,15 +255,25 @@ function Products({ b, code, setCode }: { b: BrandMerchant; code: string; setCod
   );
 }
 
+const OFFER_COLUMNS: Column<Offer>[] = [
+  { key: "title", label: "Product", value: (o) => o.title, className: "px-3 py-2" },
+  { key: "offer", label: "Offer id", value: (o) => o.offer_id },
+  { key: "clicks", label: "Clicks", value: (o) => o.clicks, className: "text-right" },
+  { key: "change", label: "Change", value: (o) => o.click_change, className: "text-right" },
+  { key: "impressions", label: "Impressions", value: (o) => o.impressions, className: "text-right" },
+  { key: "ctr", label: "CTR", value: (o) => o.ctr, className: "px-3 text-right" },
+];
+
 function TopProducts({ b }: { b: BrandMerchant }) {
+  const { sorted, header } = useSortable(b.offers, OFFER_COLUMNS);
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500">
-          <tr><th className="px-3 py-2">Product</th><th>Offer id</th><th className="text-right">Clicks</th><th className="text-right">Change</th><th className="text-right">Impressions</th><th className="px-3 text-right">CTR</th></tr>
+          <tr>{OFFER_COLUMNS.map((c) => header(c))}</tr>
         </thead>
         <tbody>
-          {b.offers.map((o) => (
+          {sorted.map((o) => (
             <tr key={o.offer_id} className="border-t border-slate-100">
               <td className="max-w-sm truncate px-3 py-1.5" title={o.title ?? ""}>{o.title ?? "—"}</td>
               <td className="text-xs text-slate-600">{o.offer_id}</td>

@@ -3,6 +3,7 @@ All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
 ### Added (Merchant Center)
+- Every data table (Search Console, keyword rankings, Merchant Center, Action Centre evidence) now has sortable column headers with ▲/▼ arrows (first click natural order, second flips, third clears).
 - Performance Marketing is now live with a Merchant Center tab, per brand. Its sub-tabs:
   - Overview: products, share fully approved, disapproved or limited, pending, issues to fix, a status bar, and Shopping clicks, impressions and CTR against the previous period with a daily trend.
   - Issues: grouped, with what stops products showing listed first and Google help links.

@@ -13,6 +13,7 @@ import {
   type StatusTab,
 } from "@/lib/actions";
 import { useSession } from "@/lib/session";
+import { useSortable, type Column } from "@/components/SortableTable";
 
 const RISK: Record<Recommendation["risk"], string> = {
   low: "bg-slate-100 text-slate-700",
@@ -39,18 +40,7 @@ function Evidence({ e }: { e: Record<string, unknown> }) {
       {evidenceTables(e).map((t) => (
         <div key={t.name} className="overflow-x-auto">
           <p className="font-medium capitalize text-slate-600">{t.name}</p>
-          <table className="w-full">
-            <thead className="text-left text-slate-500">
-              <tr>{t.columns.map((c) => <th key={c} className="pr-3 font-normal">{c.replaceAll("_", " ")}</th>)}</tr>
-            </thead>
-            <tbody>
-              {t.rows.map((row, i) => (
-                <tr key={i} className="border-t border-slate-100">
-                  {t.columns.map((c) => <td key={c} className="pr-3">{row[c] === null || row[c] === undefined ? "—" : String(row[c])}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <EvidenceTable columns={t.columns} rows={t.rows} />
         </div>
       ))}
       {sources.length > 0 && (
@@ -59,6 +49,35 @@ function Evidence({ e }: { e: Record<string, unknown> }) {
         </p>
       )}
     </div>
+  );
+}
+
+type EvidenceRow = Record<string, unknown>;
+
+function EvidenceTable({ columns, rows }: { columns: string[]; rows: EvidenceRow[] }) {
+  const cols: Column<EvidenceRow>[] = columns.map((c) => ({
+    key: c,
+    label: c.replaceAll("_", " "),
+    className: "pr-3 font-normal",
+    value: (r) => {
+      const v = r[c];
+      return typeof v === "number" || typeof v === "string" ? v : null;
+    },
+  }));
+  const { sorted, header } = useSortable(rows, cols);
+  return (
+    <table className="w-full">
+      <thead className="text-left text-slate-500">
+        <tr>{cols.map((c) => header(c))}</tr>
+      </thead>
+      <tbody>
+        {sorted.map((row, i) => (
+          <tr key={i} className="border-t border-slate-100">
+            {columns.map((c) => <td key={c} className="pr-3">{row[c] === null || row[c] === undefined ? "—" : String(row[c])}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
