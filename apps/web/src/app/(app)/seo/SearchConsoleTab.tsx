@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { api, ApiError } from "@/lib/api";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import {
-  changeText, chartPoints, countryName, fmt, shortUrl, signed, UNIT,
+  changeText, countryName, fmt, shortUrl, signed, UNIT,
   type BrandSearch, type Metric, type SearchConsole, type Stat,
 } from "@/lib/searchConsole";
 import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/useApi";
+import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import type { Value } from "@/lib/sort";
 import { useSortable, type Column } from "@/components/SortableTable";
+import { chartLines } from "@/lib/googleAds";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const METRICS: [Metric, string][] = [["clicks", "Clicks"], ["impressions", "Impressions"], ["ctr", "Click-through rate"], ["position", "Average position"]];
@@ -19,17 +21,39 @@ const H = 160;
 
 function Trend({ b }: { b: BrandSearch }) {
   const [metric, setMetric] = useState<Metric>("clicks");
-  const [hover, setHover] = useState<number | null>(null);
-  const { segments, min, max } = useMemo(() => chartPoints(b.daily, metric, W, H), [b.daily, metric]);
-  const points = segments.flat();
+  const [hover, setHover] = useState<{ i: number; left: number; top: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const unit = UNIT[metric];
-  const top = metric === "position" ? min : max;
-  const bottom = metric === "position" ? max : 0;
-  const hp = hover === null ? null : points.find((p) => p.day.date === b.daily[hover]?.date) ?? null;
-  const step = b.daily.length > 1 ? W / (b.daily.length - 1) : W;
+  const invert = metric === "position";
+  const previousDaily = useMemo(() => b.previous_daily ?? [], [b.previous_daily]);
+  const cur = useMemo(() => b.daily.map((d) => d[metric]), [b.daily, metric]);
+  const prev = useMemo(() => previousDaily.map((d) => d[metric]), [previousDaily, metric]);
+  const { current, previous, max, min, step } = useMemo(() => chartLines(cur, prev, W, H, invert), [cur, prev, invert]);
+  const hasPrev = previous.length > 0;
+  const f = (v: number | null | undefined) => fmt(v, unit);
+
+  function onMove(e: React.MouseEvent<SVGSVGElement>) {
+    const svg = e.currentTarget.getBoundingClientRect();
+    const outer = box.current?.getBoundingClientRect();
+    if (!outer || b.daily.length === 0) return;
+    const i = Math.max(0, Math.min(b.daily.length - 1, Math.round(((e.clientX - svg.left) / svg.width) * (b.daily.length - 1))));
+    const x = e.clientX - outer.left;
+    // Keep the tooltip beside the pointer, flipping to the left near the right edge.
+    setHover({ i, left: x > outer.width - 230 ? x - 224 : x + 14, top: e.clientY - outer.top + 14 });
+  }
+
+  const hx = hover === null ? null : hover.i * step;
+  const c = hover ? cur[hover.i] ?? null : null;
+  const p = hover ? prev[hover.i] ?? null : null;
+  // For position a fall is an improvement, so the comparison line says "better" / "worse" rather than a sign.
+  const diff = c !== null && p !== null
+    ? invert
+      ? Math.abs(c - p) < 0.05 ? "same position as before" : `${Math.abs(c - p).toFixed(1)} positions ${c < p ? "better" : "worse"}`
+      : p !== 0 ? `${(((c - p) / p) * 100).toFixed(1)}% vs previous` : null
+    : null;
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3">
+    <div ref={box} className="relative rounded-lg border border-slate-200 bg-white p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         {METRICS.map(([key, label]) => (
           <button key={key} type="button" onClick={() => setMetric(key)}
@@ -37,36 +61,51 @@ function Trend({ b }: { b: BrandSearch }) {
             {label}
           </button>
         ))}
-        <span className="ml-auto text-xs text-slate-500">
-          {hp ? `${hp.day.date}: ${fmt(hp.value, unit)}` : "Hover the chart for daily values"}
+        <span className="ml-auto flex items-center gap-3 text-xs text-slate-600">
+          <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" className="stroke-blue-600" strokeWidth="2" /></svg>{b.start} to {b.end}</span>
+          {hasPrev && (
+            <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" className="stroke-slate-500" strokeWidth="2" strokeDasharray="4 3" /></svg>{b.previous_start} to {b.previous_end}</span>
+          )}
         </span>
       </div>
-      {points.length === 0 ? (
+      {current.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500">No daily data in this period.</p>
       ) : (
         <div className="flex gap-2">
           <div className="flex w-14 flex-col justify-between text-right text-[11px] text-slate-500" style={{ height: H }}>
-            <span>{fmt(top, unit)}</span>
-            <span>{fmt(bottom, unit)}</span>
+            <span>{f(invert ? min : max)}</span>
+            <span>{f(invert ? max : 0)}</span>
           </div>
-          <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} preserveAspectRatio="none" className="h-40 w-full" role="img"
-            aria-label={`${METRICS.find(([k]) => k === metric)?.[1]} per day, ${b.start} to ${b.end}`}
-            onMouseLeave={() => setHover(null)}>
-            <line x1={0} x2={W} y1={H} y2={H} stroke="#e2e8f0" />
-            <line x1={0} x2={W} y1={0} y2={0} stroke="#f1f5f9" />
-            {segments.map((seg, i) => (
-              <polyline key={i} points={seg.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#2563eb" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} preserveAspectRatio="none" className="h-40 w-full cursor-crosshair" role="img"
+            aria-label={`${METRICS.find(([k]) => k === metric)?.[1]} per day, this period and the previous one`}
+            onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+            <line x1={0} x2={W} y1={H} y2={H} className="stroke-slate-200" vectorEffect="non-scaling-stroke" />
+            {previous.map((seg, i) => (
+              <polyline key={`p${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" className="stroke-slate-500"
+                strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
-            {hp && (
-              <>
-                <line x1={hp.x} x2={hp.x} y1={0} y2={H} stroke="#94a3b8" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-              </>
-            )}
-            {b.daily.map((d, i) => (
-              <rect key={d.date} x={i * step - step / 2} y={-4} width={step} height={H + 8} fill="transparent"
-                onMouseEnter={() => setHover(i)} />
+            {current.map((seg, i) => (
+              <polyline key={`c${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" className="stroke-blue-600"
+                strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
+            {hx !== null && <line x1={hx} x2={hx} y1={0} y2={H} className="stroke-slate-400" vectorEffect="non-scaling-stroke" />}
           </svg>
+        </div>
+      )}
+      {hover && hx !== null && current.length > 0 && (
+        <div role="tooltip" className="pointer-events-none absolute z-10 min-w-48 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"
+          style={{ left: hover.left, top: hover.top }}>
+          <p className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 bg-blue-600" />{b.daily[hover.i]?.date}</span>
+            <span className="font-semibold">{f(c)}</span>
+          </p>
+          {hasPrev && (
+            <p className="mt-1 flex items-center justify-between gap-3 text-slate-600">
+              <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2 border-dashed border-slate-500" />{previousDaily[hover.i]?.date}</span>
+              <span className="font-semibold">{f(p)}</span>
+            </p>
+          )}
+          {hasPrev && diff && <p className="mt-1 border-t border-slate-100 pt-1 text-slate-500">{diff}</p>}
         </div>
       )}
       <div className="mt-1 flex justify-between pl-16 text-[11px] text-slate-500">
@@ -244,22 +283,10 @@ function BrandBlock({ b }: { b: BrandSearch }) {
 export function SearchConsoleTab() {
   const { me, brand } = useSession();
   const [days, setDays] = useState(28);
-  const [data, setData] = useState<SearchConsole | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!me) return;
-    let cancelled = false;
-    const qs = new URLSearchParams({ days: String(days) });
-    if (brand) qs.set("brand_id", brand.id);
-    api<SearchConsole>(`/api/v1/search-console?${qs}`).then(
-      (d) => !cancelled && (setData(d), setError(null)),
-      (e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : "Could not load Search Console data"),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [me, brand, days]);
+  const qs = new URLSearchParams({ days: String(days) });
+  if (brand) qs.set("brand_id", brand.id);
+  const { data, error, loading } = useApi<SearchConsole>(me ? `/api/v1/search-console?${qs}` : null, "Could not load Search Console data");
 
   return (
     <div className="space-y-6">
@@ -273,8 +300,11 @@ export function SearchConsoleTab() {
         </select>
       </div>
       {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {!data && !error && loading && <LoadingBlock />}
+      <Refreshing on={loading && !!data} label="Loading the new period…" />
+      <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
+        {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      </div>
     </div>
   );
 }

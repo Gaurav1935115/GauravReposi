@@ -39,6 +39,7 @@ export type BrandSearch = {
   previous_end: string | null;
   totals: Total[];
   daily: Day[];
+  previous_daily: Day[]; // same length as `daily`; day i lines up with daily[i]
   queries: Stat[];
   pages: Stat[];
   opportunities: Stat[];

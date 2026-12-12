@@ -71,14 +71,14 @@ export type Reconciliation = { days: number; brands: BrandRecon[]; note: string 
 /** Three sources on one chart, each with its own colour and legend entry. */
 export const SERIES = {
   orders: [
-    { key: "shopify_orders", label: "Shopify orders", color: "#2563eb" },
-    { key: "ga4_purchases", label: "GA4 purchases", color: "#ea580c" },
-    { key: "ad_conversions", label: "Google Ads conversions", color: "#059669" },
+    { key: "shopify_orders", label: "Shopify orders", color: "var(--color-blue-600)" },
+    { key: "ga4_purchases", label: "GA4 purchases", color: "var(--color-orange-600)" },
+    { key: "ad_conversions", label: "Google Ads conversions", color: "var(--color-emerald-600)" },
   ],
   revenue: [
-    { key: "shopify_revenue", label: "Shopify revenue", color: "#2563eb" },
-    { key: "ga4_revenue", label: "GA4 revenue", color: "#ea580c" },
-    { key: "ad_conversions_value", label: "Google Ads conversion value", color: "#059669" },
+    { key: "shopify_revenue", label: "Shopify revenue", color: "var(--color-blue-600)" },
+    { key: "ga4_revenue", label: "GA4 revenue", color: "var(--color-orange-600)" },
+    { key: "ad_conversions_value", label: "Google Ads conversion value", color: "var(--color-emerald-600)" },
   ],
 } as const satisfies Record<string, readonly { key: keyof ReconDay; label: string; color: string }[]>;
 

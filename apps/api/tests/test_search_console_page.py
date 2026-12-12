@@ -185,6 +185,8 @@ def test_search_console_api(db_ready: None) -> None:
     assert totals["clicks"]["current"] == 70 and totals["clicks"]["previous"] == 70
     assert totals["clicks"]["change"] == 0 and totals["clicks"]["better"] is None
     assert len(et["daily"]) == 7 and et["queries"][0]["key"] == "etravelsim"
+    assert len(et["previous_daily"]) == 7
+    assert et["previous_daily"][-1]["date"] == et["previous_end"]
     assert [q["key"] for q in et["opportunities"]] == ["travel esim", "buy esim"]
     assert et["countries"][0]["key"] == "ind" and et["pages"] == []
     assert et["data_status"] in ("live", "cached")

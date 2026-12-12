@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { useMemo, useState } from "react";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import {
   filterIssueProducts, issueLabel, STATUS_HELP, STATUS_LABEL,
@@ -10,6 +9,8 @@ import {
 import { useSortable, type Column } from "@/components/SortableTable";
 import { changeText, chartPoints, fmt, signed, shortUrl, type Day } from "@/lib/searchConsole";
 import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/useApi";
+import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import GoogleAdsTab from "./GoogleAdsTab";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
@@ -63,15 +64,15 @@ function Trend({ b }: { b: BrandMerchant }) {
           </div>
           <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} preserveAspectRatio="none" className="h-36 w-full" role="img"
             aria-label={`Shopping ${metric} per day`} onMouseLeave={() => setHover(null)}>
-            <line x1={0} x2={W} y1={H} y2={H} stroke="#e2e8f0" vectorEffect="non-scaling-stroke" />
+            <line x1={0} x2={W} y1={H} y2={H} className="stroke-slate-200" vectorEffect="non-scaling-stroke" />
             {segments.map((seg, i) => (
-              <polyline key={i} points={seg.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#2563eb"
+              <polyline key={i} points={seg.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" className="stroke-blue-600"
                 strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
             {segments.filter((s) => s.length === 1).map((s) => (
-              <line key={s[0].day.date} x1={s[0].x} x2={s[0].x} y1={s[0].y} y2={H} stroke="#2563eb" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+              <line key={s[0].day.date} x1={s[0].x} x2={s[0].x} y1={s[0].y} y2={H} className="stroke-blue-600" strokeWidth="2" vectorEffect="non-scaling-stroke" />
             ))}
-            {hp && <line x1={hp.x} x2={hp.x} y1={0} y2={H} stroke="#94a3b8" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
+            {hp && <line x1={hp.x} x2={hp.x} y1={0} y2={H} className="stroke-slate-400" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
             {days.map((d, i) => (
               <rect key={d.date} x={i * step - step / 2} y={-4} width={step} height={H + 8} fill="transparent" onMouseEnter={() => setHover(i)} />
             ))}
@@ -342,29 +343,20 @@ function BrandBlock({ b }: { b: BrandMerchant }) {
 
 function MerchantCenterTab({ days }: { days: number }) {
   const { me, brand } = useSession();
-  const [data, setData] = useState<MerchantCenter | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!me) return;
-    let cancelled = false;
-    const qs = new URLSearchParams({ days: String(days) });
-    if (brand) qs.set("brand_id", brand.id);
-    api<MerchantCenter>(`/api/v1/merchant-center?${qs}`).then(
-      (d) => !cancelled && (setData(d), setError(null)),
-      (e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : "Could not load Merchant Center data"),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [me, brand, days]);
+  const qs = new URLSearchParams({ days: String(days) });
+  if (brand) qs.set("brand_id", brand.id);
+  const { data, error, loading } = useApi<MerchantCenter>(me ? `/api/v1/merchant-center?${qs}` : null, "Could not load Merchant Center data");
 
   return (
     <div className="space-y-4">
       {data && <p className="max-w-4xl text-xs text-slate-400">{data.note}</p>}
       {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {!data && !error && loading && <LoadingBlock />}
+      <Refreshing on={loading && !!data} label="Loading the new period…" />
+      <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
+        {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      </div>
     </div>
   );
 }

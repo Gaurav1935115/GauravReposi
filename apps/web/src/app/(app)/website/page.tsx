@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { useMemo, useRef, useState } from "react";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import { chartLines, matches } from "@/lib/googleAds";
 import {
@@ -10,6 +9,8 @@ import {
 } from "@/lib/website";
 import { useSortable, type Column } from "@/components/SortableTable";
 import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/useApi";
+import { LoadingBlock, Refreshing } from "@/components/Spinner";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const VIEWS = [
@@ -60,9 +61,9 @@ function Trend({ b }: { b: BrandWeb }) {
           </button>
         ))}
         <span className="ml-auto flex items-center gap-3 text-xs text-slate-600">
-          <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" stroke="#2563eb" strokeWidth="2" /></svg>{b.start} to {b.end}</span>
+          <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" className="stroke-blue-600" strokeWidth="2" /></svg>{b.start} to {b.end}</span>
           {hasPrev && (
-            <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" stroke="#64748b" strokeWidth="2" strokeDasharray="4 3" /></svg>{b.previous_start} to {b.previous_end}</span>
+            <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" className="stroke-slate-500" strokeWidth="2" strokeDasharray="4 3" /></svg>{b.previous_start} to {b.previous_end}</span>
           )}
         </span>
       </div>
@@ -75,16 +76,16 @@ function Trend({ b }: { b: BrandWeb }) {
           </div>
           <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} preserveAspectRatio="none" className="h-36 w-full cursor-crosshair" role="img"
             aria-label={`GA4 ${metric} per day, this period and the previous one`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-            <line x1={0} x2={W} y1={H} y2={H} stroke="#e2e8f0" vectorEffect="non-scaling-stroke" />
+            <line x1={0} x2={W} y1={H} y2={H} className="stroke-slate-200" vectorEffect="non-scaling-stroke" />
             {previous.map((seg, i) => (
-              <polyline key={`p${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" stroke="#64748b"
+              <polyline key={`p${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" className="stroke-slate-500"
                 strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
             {current.map((seg, i) => (
-              <polyline key={`c${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" stroke="#2563eb"
+              <polyline key={`c${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" className="stroke-blue-600"
                 strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
-            {hx !== null && <line x1={hx} x2={hx} y1={0} y2={H} stroke="#94a3b8" vectorEffect="non-scaling-stroke" />}
+            {hx !== null && <line x1={hx} x2={hx} y1={0} y2={H} className="stroke-slate-400" vectorEffect="non-scaling-stroke" />}
           </svg>
         </div>
       )}
@@ -319,22 +320,10 @@ function BrandBlock({ b }: { b: BrandWeb }) {
 export default function WebsitePage() {
   const { me, brand } = useSession();
   const [days, setDays] = useState(28);
-  const [data, setData] = useState<WebsiteAnalytics | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!me) return;
-    let cancelled = false;
-    const qs = new URLSearchParams({ days: String(days) });
-    if (brand) qs.set("brand_id", brand.id);
-    api<WebsiteAnalytics>(`/api/v1/website-analytics?${qs}`).then(
-      (d) => !cancelled && (setData(d), setError(null)),
-      (e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : "Could not load website analytics"),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [me, brand, days]);
+  const qs = new URLSearchParams({ days: String(days) });
+  if (brand) qs.set("brand_id", brand.id);
+  const { data, error, loading } = useApi<WebsiteAnalytics>(me ? `/api/v1/website-analytics?${qs}` : null, "Could not load website analytics");
 
   if (!me) return null;
   return (
@@ -349,8 +338,11 @@ export default function WebsitePage() {
       </div>
       {data && <p className="max-w-4xl text-xs text-slate-400">{data.note}</p>}
       {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {!data && !error && loading && <LoadingBlock />}
+      <Refreshing on={loading && !!data} label="Loading the new period…" />
+      <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
+        {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      </div>
     </section>
   );
 }

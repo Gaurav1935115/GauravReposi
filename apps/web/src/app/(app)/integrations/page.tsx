@@ -6,6 +6,7 @@ import {
   formatKeywords, parseKeywords, progressText, relativeTime, STATUS_STYLE, type CatalogItem, type Connection, type Run,
 } from "@/lib/integrations";
 import { useSession } from "@/lib/session";
+import { LoadingBlock } from "@/components/Spinner";
 
 const BUSY = "A sync is running. Wait for it to finish.";
 
@@ -26,6 +27,7 @@ export default function IntegrationsPage() {
   const { me, brand } = useSession();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [runs, setRuns] = useState<Record<string, Run[]>>({});
   const [message, setMessage] = useState<string | null>(null);
   // Which add-form last submitted, so its result shows under that form only (null = page-level message).
@@ -40,6 +42,7 @@ export default function IntegrationsPage() {
     loadAll(brand?.id).then(
       (d) => {
         if (cancelled) return;
+        setLoaded(true);
         setConnections(d.connections);
         // Forget a queued marker once its run shows as running, or after 2 minutes.
         setQueuedAt((prev) => {
@@ -51,7 +54,11 @@ export default function IntegrationsPage() {
         });
         setCatalog(d.catalog);
       },
-      (e: unknown) => !cancelled && setMessage(e instanceof ApiError ? e.message : "Could not load integrations"),
+      (e: unknown) => {
+        if (cancelled) return;
+        setLoaded(true);
+        setMessage(e instanceof ApiError ? e.message : "Could not load integrations");
+      },
     );
     return () => {
       cancelled = true;
@@ -137,7 +144,8 @@ export default function IntegrationsPage() {
       </div>
       {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
 
-      {connections.length === 0 && (
+      {!loaded && <LoadingBlock label="Loading connections…" />}
+      {loaded && connections.length === 0 && (
         <p className="rounded border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
           No data sources are connected yet.
         </p>
