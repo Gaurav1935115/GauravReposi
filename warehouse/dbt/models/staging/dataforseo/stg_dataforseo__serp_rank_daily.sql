@@ -1,7 +1,10 @@
 {#
   Google organic rank per brand x day x keyword x country x device, from the DataForSEO connector.
   A null rank means the brand's domain was not in the first `depth` results that day (observed, not
-  missing). If a day was fetched twice, the newest fetch wins. `top_domains` holds the first ten organic
+  missing). If a day was fetched twice, the newest fetch wins. A check where the domain wasn't found but some
+  results were unresolved Google /goto redirects (domain google.com) proves nothing, so it is dropped
+  rather than shown as "not ranking"; the connector now rejects these, and this also removes the ones
+  loaded on 12 Dec 2026 before goto resolution was switched on. `top_domains` holds the first ten organic
   domains for competitor tracking.
 #}
 with raw as (
@@ -15,6 +18,13 @@ with raw as (
     payload
   from {{ source('raw_dataforseo', 'serp_rank_daily') }}
   where id is not null
+    and not (
+      json_value(payload.rank_group) is null
+      and exists (
+        select 1 from unnest(json_query_array(payload.top_domains)) as d
+        where lower(json_value(d)) in ('google.com', 'www.google.com')
+      )
+    )
 ),
 
 latest as (

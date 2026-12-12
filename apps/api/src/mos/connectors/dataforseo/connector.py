@@ -12,6 +12,7 @@ says so in the cursor. Charges are taken from DataForSEO's own `cost` field, nev
 
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
@@ -59,6 +60,15 @@ DEFAULT_BUDGET_USD = Decimal("50")
 ESTIMATE_PER_PAGE_USD = Decimal("0.002")
 
 
+CONCURRENCY = 8  # goto resolution makes each live call slow (often 1-2 minutes), so run several at once
+
+
+def unresolved(item: dict[str, Any]) -> bool:
+    """A Google /goto redirect DataForSEO couldn't resolve: its real destination is unknown."""
+    d = (item.get("domain") or "").lower().removeprefix("www.")
+    return d == "google.com" and "/goto" in (item.get("url") or "")
+
+
 def match(domain: str | None, target: str) -> bool:
     d = (domain or "").lower().removeprefix("www.")
     return d == target or d.endswith("." + target)
@@ -84,6 +94,7 @@ def rank_row(
         "rank_absolute": mine.get("rank_absolute") if mine else None,
         "url": mine.get("url") if mine else None,
         "se_results_count": result.get("se_results_count"),
+        "unresolved_results": sum(1 for i in organic if unresolved(i)),
         "top_domains": [i.get("domain") for i in organic[:10]],
         "checked_at": result.get("datetime"),
     }
@@ -127,6 +138,9 @@ def validate_row(row: dict[str, Any]) -> str | None:
             return f"invalid {k}"
     if not row.get("keyword"):
         return "missing keyword"
+    if row.get("rank_group") is None and row.get("unresolved_results"):
+        # Not finding the domain proves nothing when some results' destinations are unknown.
+        return f"ranking unknown: {row['unresolved_results']} results were unresolved Google redirect links"
     return None
 
 
@@ -175,23 +189,42 @@ class DataForSEOConnector(BaseConnector):
         return ["serp"]
 
     async def _day(self, day: date, cursor: dict[str, Any]) -> AsyncIterator[Batch]:
-        rows: list[dict[str, Any]] = []
-        stopped = False
         total = len(self.keywords)
         await self.report_progress(0, total)
-        for kw in self.keywords:
-            if self.spent() + self.call_estimate() > self.budget:
-                stopped = True
-                break
-            result = await self.client.serp(
-                keyword=kw["keyword"],
-                location_code=LOCATIONS[kw["country"]],
-                language_code=kw["language"],
-                device=kw["device"],
-                depth=self.depth,
-            )
-            rows.append(rank_row(self.target, kw, self.depth, day, result))
-            await self.report_progress(len(rows), total)
+        results: dict[int, dict[str, Any]] = {}
+        sem = asyncio.Semaphore(CONCURRENCY)
+        reserved = Decimal(0)  # estimated cost of calls in flight, so parallel calls can't pass the budget
+        stopped = False
+
+        async def check(i: int, kw: dict[str, Any]) -> None:
+            nonlocal reserved, stopped
+            async with sem:
+                if stopped or self.spent() + reserved + self.call_estimate() > self.budget:
+                    stopped = True
+                    return
+                reserved += self.call_estimate()
+                try:
+                    result = await self.client.serp(
+                        keyword=kw["keyword"],
+                        location_code=LOCATIONS[kw["country"]],
+                        language_code=kw["language"],
+                        device=kw["device"],
+                        depth=self.depth,
+                    )
+                finally:
+                    reserved -= self.call_estimate()
+                results[i] = rank_row(self.target, kw, self.depth, day, result)
+                await self.report_progress(len(results), total)
+
+        # A task group cancels the remaining checks if one fails (e.g. bad credentials), instead of
+        # letting them run on and spend.
+        try:
+            async with asyncio.TaskGroup() as tg:
+                for i, kw in enumerate(self.keywords):
+                    tg.create_task(check(i, kw))
+        except ExceptionGroup as eg:
+            raise eg.exceptions[0] from None  # callers handle the underlying error (auth, API)
+        rows = [results[i] for i in sorted(results)]
         new_cursor = {**cursor, "loaded_through": day.isoformat()}
         if stopped:
             new_cursor["budget_stopped"] = {

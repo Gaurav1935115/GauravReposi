@@ -4,6 +4,7 @@ Every run is recorded in `sync_runs`; rejected rows go to `sync_errors` (redacte
 status, last success/error and cursor are updated so the Integrations page reflects reality.
 """
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, date, datetime
@@ -71,9 +72,12 @@ async def run_sync(
     try:
         connector = connector_factory(conn)
 
+        progress_lock = asyncio.Lock()  # connectors may report from concurrent tasks; one commit at a time
+
         async def progress(done: int, total: int) -> None:
-            run.progress_done, run.progress_total = done, total
-            await db.commit()
+            async with progress_lock:
+                run.progress_done, run.progress_total = done, total
+                await db.commit()
 
         connector.progress_hook = progress
         if hasattr(connector, "month_spent_usd"):

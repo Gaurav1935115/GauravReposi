@@ -81,6 +81,7 @@ async def test_sync_records_rank_competitors_and_cost() -> None:
     assert r["top_domains"] == ["airalo.com", "www.etravelsim.com", "holafly.com"]
     assert r["location_code"] == 2840 and r["id"] == "2026-12-12:US:desktop:europe esim"
     assert api.bodies[0][0]["resolve_poisoned_results"] is False and api.bodies[0][0]["depth"] == 20
+    assert api.bodies[0][0]["resolve_goto_urls"] is True
     assert batches[0].cursor == {"loaded_through": "2026-12-12"}
     assert c.client.usage.cost_usd == Decimal("0.012") and c.client.usage.calls == 3
     # Same day again: nothing is fetched.
@@ -98,6 +99,21 @@ async def test_progress_is_reported_per_keyword() -> None:
     c.progress_hook = hook
     [_ async for _ in c.incremental_sync(None)]
     assert seen == [(0, 3), (1, 3), (2, 3), (3, 3)]
+
+
+async def test_unresolved_google_redirects_make_the_rank_unknown() -> None:
+    def api(req: httpx.Request) -> httpx.Response:
+        body = serp("x", ["google.com", "google.com"])
+        for item in body["tasks"][0]["result"][0]["items"][1:]:
+            item["url"] = "https://google.com/goto?url=abc"
+        return httpx.Response(200, json=body)
+
+    c = connector(api)
+    [batch] = [b async for b in c.incremental_sync(None)]
+    assert batch.rows[0]["unresolved_results"] == 2 and batch.rows[0]["rank_group"] is None
+    result = c.validate(batch)
+    # Never recorded as "not ranking": the destinations of those results are unknown.
+    assert result.valid_rows == [] and "unresolved Google redirect" in result.rejected[0][1]
 
 
 async def test_not_found_is_null_rank() -> None:
