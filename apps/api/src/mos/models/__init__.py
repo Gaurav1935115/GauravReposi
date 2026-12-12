@@ -8,6 +8,7 @@ from mos.models.integrations import (
     SyncRun,
     WebhookEvent,
 )
+from mos.models.knowledge import KbEntry, KbEntryVersion
 from mos.models.tenancy import (
     AuditLog,
     Brand,
@@ -30,6 +31,8 @@ __all__ = [
     "WebhookEvent",
     "AuditLog",
     "Base",
+    "KbEntry",
+    "KbEntryVersion",
     "Brand",
     "Organization",
     "Recommendation",

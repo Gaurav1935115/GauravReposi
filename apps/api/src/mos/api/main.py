@@ -15,6 +15,7 @@ from mos.api.routes import (
     google_connect,
     health,
     integrations,
+    knowledge,
     me,
     merchant_center,
     rankings,
@@ -67,6 +68,7 @@ def create_app() -> FastAPI:
     app.include_router(google_ads.router)
     app.include_router(website.router)
     app.include_router(reconciliation.router)
+    app.include_router(knowledge.router)
     logging.getLogger(__name__).info("api started env=%s", settings.env)
     return app
 
