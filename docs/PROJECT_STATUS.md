@@ -9,6 +9,7 @@ Earlier: **Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` o
 
 ## Done
 - 12 Dec: Knowledge Base v1 (product facts from Shopify, approved brand entries with history).
+- 12 Dec: Content Studio v1 (AI brief and draft from approved sources, deterministic fact and SEO checks, human approval; no auto-publishing).
 - 12 Dec: light/dark theme switcher, loading spinners on all data pages, SEO chart tooltip with previous period.
 - Environment inspected (see API_INTEGRATIONS.md §1).
 - Documentation set drafted.

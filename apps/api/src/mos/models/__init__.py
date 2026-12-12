@@ -1,5 +1,6 @@
 from mos.models.actions import Recommendation, RecommendationComment
 from mos.models.base import Base
+from mos.models.content import ContentPiece, ContentPieceVersion
 from mos.models.integrations import (
     ApiUsage,
     DataQualityCheck,
@@ -31,6 +32,8 @@ __all__ = [
     "WebhookEvent",
     "AuditLog",
     "Base",
+    "ContentPiece",
+    "ContentPieceVersion",
     "KbEntry",
     "KbEntryVersion",
     "Brand",

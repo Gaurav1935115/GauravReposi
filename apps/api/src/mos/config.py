@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     ai_model: str = "claude-opus-5-5"
     # Spend cap per gateway instance (one daily Action Centre run), in US$.
     ai_run_budget_usd: float = 1.0
+    content_budget_usd: float = 1.0  # per brief or draft generation
 
     @property
     def dev_login_enabled(self) -> bool:
