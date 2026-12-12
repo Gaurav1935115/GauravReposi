@@ -5,6 +5,7 @@ export const NAV: NavItem[] = [
   { href: "/", label: "Executive Dashboard", phase: 1 },
   { href: "/actions", label: "Action Centre", phase: 1 },
   { href: "/performance", label: "Performance Marketing", phase: 1 }, // Merchant Center first; ads views in Phase 3
+  { href: "/website", label: "Website Analytics", phase: 1 }, // GA4 export: channels, landing pages, funnel
   { href: "/seo", label: "SEO Intelligence", phase: 1 }, // keyword rankings first; the rest in Phase 2
   { href: "/ai-visibility", label: "AI Visibility", phase: 3 },
   { href: "/content", label: "Content Studio", phase: 2 },

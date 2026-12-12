@@ -2,6 +2,12 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Website analytics)
+- New **Website Analytics** page (sidebar, after Performance Marketing), per brand, from the GA4 BigQuery export. Sub-tabs: Overview, Channels, Source / medium, Campaigns, Landing pages, Devices, Countries.
+  - Overview: sessions, users, new users, engagement rate, average engagement time, purchases, conversion rate, GA4 revenue and revenue per session against the previous period; daily chart (sessions, users, purchases, revenue) with the previous period dotted and a tooltip at the pointer; shopping funnel (viewed product, added to cart, began checkout, purchased) with the previous period marked; top channels and landing pages.
+  - Breakdown tabs: sortable columns, search box, Export CSV; landing pages link to the live page.
+- dbt model `stg_ga4__sessions` (one row per session per day, incremental, partitioned by date): channel, source / medium, campaign, landing page, device, country, engagement, funnel flags, purchases and GA4 revenue in the brand currency (ETravelSim: GA4's USD conversion; Matrix: INR purchases only, no FX guess).
+- `GET /api/v1/website-analytics?days=&brand_id=`; arithmetic in `mos.metrics.website` (unit-tested). Read-only.
 ### Added (Merchant Center)
 - Brand switcher moved from the top bar to tabs under "Marketing OS" in the sidebar (All / Matrix / ETravelSim); the global period filter was removed from the top bar (each page has its own period; the Executive Dashboard now has its own period selector).
 - Export CSV button at the top right of every data table (Google Ads, Merchant Center, Search Console, keyword rankings, Action Centre evidence): exports the filtered, sorted rows in the browser, UTF-8 with BOM for Excel, formula-like text neutralised. Wide tables now scroll inside their box instead of widening the page.
