@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Backlink Intelligence v1)
+- Backlink Intelligence page (read-only; nothing contacts any site). A weekly check (Mondays 09:00 IST) or Run now (integrations.manage) with a progress bar pulls from DataForSEO's Backlinks API: the backlink profile of the brand and up to 8 competitors (rank, linking sites, backlinks, nofollow, broken, spam score, change since the last check, history), the brand's 1,000 strongest linking sites and the 200 most recently lost, new and lost sites in the last 30 days, the top 200 anchors, and the **link gap**: sites linking to a competitor but not to the brand, merged across competitors, with each site's own rank and spam score, link type (followed / mostly nofollow / mostly sponsored), best prospects first. Likely spam (score 30+) is flagged and hidden by default.
+- Sub-tabs Overview, Link gap, Linking sites (all / new / lost), Anchors, Settings (competitors, monthly budget, weekly on/off); every table sortable, searchable, exportable, 50 rows per page.
+- Spend capped per brand per month (default US$10, about US$0.50 per check with 8 competitors), checked before every call; a missing Backlinks API activation or rejected login stops the check with a clear message. `GET /api/v1/backlinks`, `PUT /api/v1/backlinks/settings`, `POST /api/v1/backlinks/runs`; worker tasks `backlinks_run`, `backlinks_weekly`; migration 0009; every change audited.
 ### Changed (tables show 50 rows at a time)
 - Every sortable table now shows 50 rows per page with First / Previous / Next / Last and "1–50 of 1,281" (Knowledge Base product facts, Merchant Center products, issues and offers, Google Ads tables, Search Console, keyword rankings, website and AI traffic breakdowns, conversion, Action Centre evidence, Content Studio, AI answers). Sorting, searching or filtering goes back to page 1. Export CSV still downloads every matching row, not just the page. Replaces the old 300-row caps and "Show more".
 ### Added (AI Visibility: prompt tracking)

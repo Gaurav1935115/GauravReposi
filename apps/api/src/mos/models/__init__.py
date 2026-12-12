@@ -1,5 +1,13 @@
 from mos.models.actions import Recommendation, RecommendationComment
 from mos.models.ai_visibility import AiAnswer, AiAnswerRun, AiPrompt, AiVisibilitySettings
+from mos.models.backlinks import (
+    BacklinkAnchor,
+    BacklinkDomain,
+    BacklinkGap,
+    BacklinkProfile,
+    BacklinkRun,
+    BacklinkSettings,
+)
 from mos.models.base import Base
 from mos.models.content import ContentPiece, ContentPieceVersion
 from mos.models.integrations import (
@@ -26,6 +34,12 @@ from mos.models.tenancy import (
 
 __all__ = [
     "AiAnswer",
+    "BacklinkAnchor",
+    "BacklinkDomain",
+    "BacklinkGap",
+    "BacklinkProfile",
+    "BacklinkRun",
+    "BacklinkSettings",
     "AiAnswerRun",
     "AiPrompt",
     "AiVisibilitySettings",
