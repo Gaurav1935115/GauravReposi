@@ -101,6 +101,18 @@ async def test_later_sync_rereads_overlap_only() -> None:
     assert batches[-1].cursor == {"loaded_through": "2026-12-10"}
 
 
+async def test_reports_days_loaded_as_progress() -> None:
+    progress: list[tuple[int, int]] = []
+
+    async def hook(done: int, total: int) -> None:
+        progress.append((done, total))
+
+    conn = make(analytics_handler([]))
+    conn.progress_hook = hook
+    await collect(conn.incremental_sync({"loaded_through": "2026-12-09"}))
+    assert progress == [(0, 5), (1, 5), (2, 5), (3, 5), (4, 5), (5, 5)]
+
+
 async def test_caught_up_cursor_still_rereads_recent_days() -> None:
     seen: list[dict[str, Any]] = []
     await collect(make(analytics_handler(seen)).incremental_sync({"loaded_through": "2026-12-10"}))

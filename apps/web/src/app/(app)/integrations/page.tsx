@@ -104,6 +104,16 @@ export default function IntegrationsPage() {
     }
   };
 
+  // Google sends the person back to /integrations/google/callback, which finishes (or renews) the connection.
+  const connectWithGoogle = (brandId: string, property: string, name: string, form: string | null = null) =>
+    act(async () => {
+      const r = await api<{ url: string }>("/api/v1/integrations/google/start", { method: "POST", body: JSON.stringify({
+        brand_id: brandId, property, display_name: name || "Search Console",
+        redirect_uri: `${window.location.origin}/integrations/google/callback`,
+      }) });
+      window.location.assign(r.url);
+    }, "Opening Google sign-in…", form);
+
   const busy = (c: Connection) => Boolean(c.running || queuedAt[c.id]);
   const markQueued = (id: string) => setQueuedAt((prev) => ({ ...prev, [id]: Date.now() }));
 
@@ -225,6 +235,16 @@ export default function IntegrationsPage() {
                     onClick={() => void act(() => api(`/api/v1/integrations/${c.id}/test`, { method: "POST" }), "Connection tested")}>
                     Test connection
                   </button>
+                  {c.integration_key === "search_console" && (
+                    <button type="button"
+                      className={c.status === "error"
+                        ? "rounded bg-slate-900 px-2 py-1 text-white"
+                        : "rounded border border-slate-300 px-2 py-1 hover:bg-slate-100"}
+                      title="Sign in again, for example after access was revoked or to switch Google account"
+                      onClick={() => void connectWithGoogle(c.brand_id, c.external_account_id, c.display_name)}>
+                      {c.google_account ? "Reconnect Google" : "Switch to Google sign-in"}
+                    </button>
+                  )}
                   <button type="button" disabled={busy(c)} title={busy(c) ? BUSY : undefined}
                     className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => void act(() => api(`/api/v1/integrations/${c.id}/refresh`, { method: "POST" }), "Refresh started. Progress shows on the card.").then((ok) => ok && markQueued(c.id))}>
@@ -334,14 +354,7 @@ export default function IntegrationsPage() {
           const via = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
           if (via === "google") {
             // Google sends the person back to /integrations/google/callback, which finishes the connection.
-            void act(async () => {
-              const r = await api<{ url: string }>("/api/v1/integrations/google/start", { method: "POST", body: JSON.stringify({
-                brand_id: target, property: String(f.get("property") ?? "").trim(),
-                display_name: String(f.get("name") ?? "") || "Search Console",
-                redirect_uri: `${window.location.origin}/integrations/google/callback`,
-              }) });
-              window.location.assign(r.url);
-            }, "Opening Google sign-in…", "search_console");
+            void connectWithGoogle(target, String(f.get("property") ?? "").trim(), String(f.get("name") ?? ""), "search_console");
             return;
           }
           const hidden = brand && brand.id !== target ? ` Switch the brand at the top to ${brandName(target)} to see it.` : "";
@@ -354,11 +367,10 @@ export default function IntegrationsPage() {
         }}>
           <h2 className="font-medium">Connect a Search Console property</h2>
           <p className="text-xs text-slate-500">
-            <strong>Connect with Google</strong>: sign in with a Google account that is an owner or user of the property
-            and allow read-only Search Console access. You can revoke it any time in your Google account settings.
-            Or, if Google accepts it, add the platform&apos;s service account (mos-runtime@…iam.gserviceaccount.com) as a
-            Restricted user on the property and use <em>Add with service account</em>. The first sync loads the last
-            16 months; after that it refreshes twice a day.
+            Sign in with a Google account that is an owner or user of the property and allow read-only Search Console
+            access. Use a shared marketing account if you can, so the connection doesn&apos;t depend on one person; access
+            can be revoked any time in that Google account&apos;s settings. The first sync loads the last 16 months; after
+            that it refreshes twice a day.
           </p>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
             <select name="brand_id" required defaultValue={brand?.id ?? manageable[0]?.id} className="rounded border border-slate-300 px-2 py-1">
@@ -367,10 +379,16 @@ export default function IntegrationsPage() {
             <input name="property" required placeholder="sc-domain:example.com or https://www.example.com/" className="rounded border border-slate-300 px-2 py-1" />
             <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" value="google" className="rounded bg-slate-900 px-3 py-1 text-white">Connect with Google</button>
-            <button type="submit" value="service_account" className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100">Add with service account</button>
-          </div>
+          <button type="submit" value="google" className="rounded bg-slate-900 px-3 py-1 text-white">Connect with Google</button>
+          <details className="text-xs text-slate-500">
+            <summary className="cursor-pointer">Other ways to connect</summary>
+            <p className="mt-1">
+              If Google accepts it, add the platform&apos;s service account (mos-runtime@…iam.gserviceaccount.com) as a
+              Restricted user on the property, then use this button. Google currently refuses new service accounts
+              (&quot;email not found&quot;), so Connect with Google is recommended.
+            </p>
+            <button type="submit" value="service_account" className="mt-1 rounded border border-slate-300 px-3 py-1 hover:bg-slate-100">Add with service account</button>
+          </details>
           {message && formFor === "search_console" && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}

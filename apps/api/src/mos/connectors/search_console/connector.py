@@ -156,9 +156,12 @@ class SearchConsoleConnector(BaseConnector):
             yield self.label(Batch("site_daily", await self._site_rows(chunk, chunk_end), dict(cursor)))
             chunk = chunk_end + timedelta(days=1)
         rows: list[dict[str, Any]] = []
+        total = (end - start).days + 1
+        await self.report_progress(0, total)
         day = start
         while day <= end:
             rows.extend(await self._page_query_rows(day))
+            await self.report_progress((day - start).days + 1, total)
             if len(rows) >= BATCH_ROWS:
                 yield self.label(Batch("page_query_daily", rows, dict(cursor)))
                 rows = []

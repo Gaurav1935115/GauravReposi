@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Changed (Connect with Google as the default)
+- The Search Console form now leads with Connect with Google; adding a property with the service account moved under "Other ways to connect". Each Search Console card has a "Reconnect Google" button (highlighted when the connection is in error), which signs in again and replaces the stored token, for example after access was revoked or to switch to a shared account. Decision D15: future Google API connectors use the same sign-in.
+- Search Console syncs report progress as days loaded ("96 of 486 days loaded"); the first sync loads about 16 months, one day at a time.
 ### Added (Search Console: Connect with Google)
 - Search Console can be connected with a brand manager's own Google sign-in (read-only `webmasters.readonly`), because Google refuses to add new service accounts as Search Console users ("email not found"). The refresh token is stored in Secret Manager (`mos-gsc-oauth-tokens`), never in the database; the property must be readable by that account before anything is saved; connecting again replaces the token. The connection card shows which Google account it uses. Decision D14.
 - `POST /api/v1/integrations/google/start` and `/finish`; web callback page `/integrations/google/callback`.

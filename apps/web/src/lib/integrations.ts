@@ -29,7 +29,7 @@ export function progressText(r: Running, integrationKey: string): { label: strin
   if (r.progress_total == null || r.progress_done == null || r.progress_total === 0) {
     return { label: "Sync running", percent: null };
   }
-  const what = integrationKey === "dataforseo" ? "keywords checked" : "done";
+  const what = integrationKey === "dataforseo" ? "keywords checked" : integrationKey === "search_console" ? "days loaded" : "done";
   return {
     label: `${r.progress_done} of ${r.progress_total} ${what}`,
     percent: Math.min(100, Math.round((100 * r.progress_done) / r.progress_total)),
