@@ -23,6 +23,13 @@ describe("parseKeywords", () => {
     expect(formatKeywords(keywords.slice(0, 1))).toBe("esim türkei | DE | mobile | de");
   });
 
+  it("skips a pasted header row", () => {
+    const { keywords, errors } = parseKeywords("keyword | country | device\ntravel esim | JP | mobile");
+    expect(errors).toEqual([]);
+    expect(keywords).toEqual([{ keyword: "travel esim", country: "JP", device: "mobile", language: "ja" }]);
+    expect(parseKeywords("keyword\ntravel esim | JP").errors).toEqual([]);
+  });
+
   it("summarises bad lines in one message each", () => {
     const text = ["a | Narnia", "b | Narnia", "c", "d | US | tablet", "e | Atlantis", "f | x", "g | y"].join("\n");
     const { keywords, errors } = parseKeywords(text);

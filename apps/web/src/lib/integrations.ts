@@ -60,6 +60,8 @@ export function parseKeywords(text: string): { keywords: Keyword[]; errors: stri
     const parts = line.split("|").map((p) => p.trim());
     if (!parts[0]) return;
     const [keyword, country = "", device = "", language = ""] = parts;
+    // A pasted header row ("keyword | country | device") is not a keyword.
+    if (keyword.toLowerCase() === "keyword" && (!country || country.toLowerCase() === "country")) return;
     const code = countryCode(country);
     if (!code) {
       badCountry.push(i + 1);
