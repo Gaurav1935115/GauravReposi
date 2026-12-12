@@ -11,6 +11,7 @@ import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { LoadingBlock, Refreshing, Spinner } from "@/components/Spinner";
 import { useSortable, type Column } from "@/components/SortableTable";
+import { TabIcon } from "@/components/TabIcon";
 
 const POLL_MS = 4000;
 const BTN = "rounded border border-slate-300 bg-white px-2.5 py-1 text-sm hover:bg-slate-100 disabled:opacity-40";
@@ -367,7 +368,7 @@ function BrandBacklinks({ brandId }: { brandId: string }) {
       <div role="tablist" className="flex flex-wrap gap-1 text-sm">
         {views.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
-            className={`rounded-full border px-3 py-0.5 ${view === k ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>{label}</button>
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 ${view === k ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}><TabIcon name={k} />{label}</button>
         ))}
       </div>
       {view === "overview" && <Overview d={d} />}

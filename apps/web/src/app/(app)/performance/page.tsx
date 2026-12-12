@@ -12,6 +12,7 @@ import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import GoogleAdsTab from "./GoogleAdsTab";
+import { TabIcon } from "@/components/TabIcon";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const STATUS_TONE: Record<ProductStatus, string> = {
@@ -328,7 +329,8 @@ function BrandBlock({ b }: { b: BrandMerchant }) {
           <div role="tablist" aria-label="Merchant Center views" className="flex flex-wrap gap-1 text-sm">
             {VIEWS.map(([key, label]) => (
               <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
-                className={`rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                <TabIcon name={key} />
                 {label}
               </button>
             ))}
@@ -377,7 +379,8 @@ export default function PerformancePage() {
         <div role="tablist" className="flex gap-1 text-sm">
           {TABS.map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-              className={`-mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              className={`inline-flex items-center gap-1.5 -mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              <TabIcon name={key} />
               {label}
             </button>
           ))}

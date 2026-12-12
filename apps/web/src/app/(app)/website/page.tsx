@@ -8,6 +8,7 @@ import { WebTrend } from "@/components/WebTrend";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { LoadingBlock, Refreshing } from "@/components/Spinner";
+import { TabIcon } from "@/components/TabIcon";
 
 const VIEWS = [
   ["overview", "Overview"], ["channels", "Channels"], ["sources", "Source / medium"], ["campaigns", "Campaigns"],
@@ -132,7 +133,8 @@ function BrandBlock({ b }: { b: BrandWeb }) {
           <div role="tablist" aria-label="Website analytics views" className="flex flex-wrap gap-1 text-sm">
             {VIEWS.map(([key, label]) => (
               <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
-                className={`rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                <TabIcon name={key} />
                 {label}
               </button>
             ))}
