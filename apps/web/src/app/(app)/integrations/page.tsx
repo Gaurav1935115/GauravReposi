@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { relativeTime, STATUS_STYLE, type CatalogItem, type Connection, type Run } from "@/lib/integrations";
+import {
+  formatKeywords, parseKeywords, relativeTime, STATUS_STYLE, type CatalogItem, type Connection, type Run,
+} from "@/lib/integrations";
 import { useSession } from "@/lib/session";
 
 function Badge({ value }: { value: string }) {
@@ -126,8 +128,45 @@ export default function IntegrationsPage() {
               <dt className="text-slate-500">History imported to</dt>
               <dd>{c.backfill_completed_at ? "complete" : c.backfill_until ? c.backfill_until.slice(0, 10) : "not started"}</dd>
               <dt className="text-slate-500">API calls (30 days)</dt><dd>{(c.usage_30d.calls ?? 0).toLocaleString()}</dd>
-              <dt className="text-slate-500">Cost points (30 days)</dt><dd>{(c.usage_30d.points ?? 0).toLocaleString()}</dd>
+              {c.integration_key === "dataforseo" ? (
+                <>
+                  <dt className="text-slate-500">Spend (30 days)</dt>
+                  <dd>US${(c.usage_30d.usd ?? 0).toFixed(2)} of US${c.monthly_budget_usd ?? "50"} a month</dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-slate-500">Cost points (30 days)</dt><dd>{(c.usage_30d.points ?? 0).toLocaleString()}</dd>
+                </>
+              )}
             </dl>
+            {c.integration_key === "dataforseo" && (
+              <details className="mt-2 text-sm">
+                <summary className="cursor-pointer text-slate-600">Tracked keywords ({c.keywords?.length ?? 0})</summary>
+                {canManage(c.brand_id) ? (
+                  <form className="mt-2 space-y-2" onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    const { keywords, errors } = parseKeywords(String(f.get("keywords") ?? ""));
+                    if (errors.length) { setMessage(errors.join(" ")); return; }
+                    const budget = String(f.get("budget") ?? "").trim();
+                    void act(() => api(`/api/v1/integrations/${c.id}/keywords`, { method: "PUT", body: JSON.stringify({
+                      keywords, monthly_budget_usd: budget ? Number(budget) : null,
+                    }) }), "Keywords saved. They are checked once a day.");
+                  }}>
+                    <textarea name="keywords" rows={6} defaultValue={formatKeywords(c.keywords)}
+                      className="w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs" />
+                    <label className="flex items-center gap-2 text-xs text-slate-600">
+                      Monthly budget (US$)
+                      <input name="budget" type="number" min={1} max={1000} defaultValue={c.monthly_budget_usd ?? ""}
+                        className="w-24 rounded border border-slate-300 px-2 py-1" />
+                    </label>
+                    <button type="submit" className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100">Save keywords</button>
+                  </form>
+                ) : (
+                  <pre className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{formatKeywords(c.keywords)}</pre>
+                )}
+              </details>
+            )}
             {c.last_error_message && (
               <p className="mt-2 rounded bg-red-50 px-2 py-1 text-sm text-red-700">
                 {relativeTime(c.last_error_at)}: {c.last_error_message}
@@ -265,6 +304,48 @@ export default function IntegrationsPage() {
             <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
           </div>
           <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Add property</button>
+          {message && <p className="text-sm text-slate-700">{message}</p>}
+        </form>
+      )}
+
+      {manageable.length > 0 && (
+        <form className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm" onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const form = e.currentTarget;
+          const target = String(f.get("brand_id"));
+          const { keywords, errors } = parseKeywords(String(f.get("keywords") ?? ""));
+          if (errors.length) { setMessage(errors.join(" ")); return; }
+          const budget = String(f.get("budget") ?? "").trim();
+          const hidden = brand && brand.id !== target ? ` Switch the brand at the top to ${brandName(target)} to see it.` : "";
+          void act(() => api("/api/v1/integrations", { method: "POST", body: JSON.stringify({
+            brand_id: target, integration_key: "dataforseo",
+            external_account_id: String(f.get("domain") ?? "").trim(), display_name: f.get("name"),
+            login_ref: f.get("login_ref"), secret_ref: f.get("secret_ref"), keywords,
+            monthly_budget_usd: budget ? Number(budget) : null,
+          }) }), `DataForSEO added to ${brandName(target)}. Use Test connection next.${hidden}`).then((ok) => {
+            if (ok) form.reset();
+          });
+        }}>
+          <h2 className="font-medium">Track keyword rankings (DataForSEO)</h2>
+          <p className="text-xs text-slate-500">
+            Checks each keyword&apos;s Google position once a day. Rankings can&apos;t be fetched for past days, so tracking
+            starts today. Calls stop for the month when the budget is reached. One keyword per line:
+            keyword | country | device (desktop or mobile), e.g. &quot;europe esim | US | mobile&quot;.
+          </p>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <select name="brand_id" required defaultValue={brand?.id ?? manageable[0]?.id} className="rounded border border-slate-300 px-2 py-1">
+              {manageable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <input name="domain" required placeholder="Brand domain, e.g. etravelsim.com" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="name" placeholder="Display name" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="login_ref" required placeholder="Login: gsm:projects/…/secrets/dataforseo-login/versions/latest" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="secret_ref" required placeholder="Password: gsm:projects/…/secrets/dataforseo-password/versions/latest" className="rounded border border-slate-300 px-2 py-1" />
+            <input name="budget" type="number" min={1} max={1000} placeholder="Monthly budget US$ (default 50)" className="rounded border border-slate-300 px-2 py-1" />
+          </div>
+          <textarea name="keywords" required rows={5} placeholder={"europe esim | US | desktop\njapan esim | IN | mobile"}
+            className="w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs" />
+          <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-white">Start tracking</button>
           {message && <p className="text-sm text-slate-700">{message}</p>}
         </form>
       )}

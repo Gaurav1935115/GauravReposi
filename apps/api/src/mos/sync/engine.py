@@ -10,11 +10,12 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mos.connectors.base import BaseConnector, Batch
+from mos.connectors.dataforseo.client import DataForSEOAuthError
 from mos.connectors.search_console.client import SearchConsoleAuthError
 from mos.connectors.shopify.client import ShopifyAuthError
 from mos.errors import must
@@ -69,6 +70,9 @@ async def run_sync(
     connector: BaseConnector | None = None
     try:
         connector = connector_factory(conn)
+        if hasattr(connector, "month_spent_usd"):
+            # Budget-capped connectors start from what this connection already spent this month.
+            connector.month_spent_usd = await month_spend(db, conn.id, now.date())
         batches: AsyncIterator[Batch] = (
             connector.backfill(*window)
             if kind == "backfill" and window
@@ -107,7 +111,7 @@ async def run_sync(
         conn.status = "connected"
         conn.last_success_at = datetime.now(UTC)
         conn.last_error_message = None
-    except (ShopifyAuthError, SearchConsoleAuthError, SecretNotFound) as e:
+    except (ShopifyAuthError, SearchConsoleAuthError, DataForSEOAuthError, SecretNotFound) as e:
         _fail(run, conn, e, connection_status="error")
     except Exception as e:  # noqa: BLE001 - every failure must be recorded, then surfaced
         _fail(run, conn, e, connection_status="degraded")
@@ -142,6 +146,18 @@ def _quality_checks(db: AsyncSession, conn: IntegrationConnection, run: SyncRun,
             expected="0%",
         )
     )
+    stopped = (conn.cursor or {}).get("budget_stopped")
+    if stopped and run.cursor_after and run.cursor_after.get("budget_stopped") == stopped:
+        db.add(
+            DataQualityCheck(
+                connection_id=conn.id,
+                sync_run_id=run.id,
+                check_key="budget_stopped",
+                status="warn",
+                observed=f"{stopped.get('checked')} of {stopped.get('of')} checked",
+                expected="all within the monthly budget",
+            )
+        )
     if truncated:
         db.add(
             DataQualityCheck(
@@ -153,6 +169,15 @@ def _quality_checks(db: AsyncSession, conn: IntegrationConnection, run: SyncRun,
                 expected="0",
             )
         )
+
+
+async def month_spend(db: AsyncSession, connection_id: uuid.UUID, today: date) -> Decimal:
+    total = await db.scalar(
+        select(func.coalesce(func.sum(ApiUsage.cost_usd), 0)).where(
+            ApiUsage.connection_id == connection_id, ApiUsage.day >= today.replace(day=1)
+        )
+    )
+    return Decimal(str(total or 0))
 
 
 async def _record_usage(db: AsyncSession, conn: IntegrationConnection, connector: BaseConnector) -> None:
@@ -167,11 +192,15 @@ async def _record_usage(db: AsyncSession, conn: IntegrationConnection, connector
         unit=unit,
         calls=usage.calls,
         units=Decimal(str(usage.points)),
-        cost_usd=Decimal(0),
+        cost_usd=Decimal(str(getattr(usage, "cost_usd", 0))),
     )
     stmt = stmt.on_conflict_do_update(
         index_elements=["connection_id", "day", "unit"],
-        set_={"calls": ApiUsage.calls + stmt.excluded.calls, "units": ApiUsage.units + stmt.excluded.units},
+        set_={
+            "calls": ApiUsage.calls + stmt.excluded.calls,
+            "units": ApiUsage.units + stmt.excluded.units,
+            "cost_usd": ApiUsage.cost_usd + stmt.excluded.cost_usd,
+        },
     )
     await db.execute(stmt)
 

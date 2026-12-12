@@ -3,6 +3,7 @@
 import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,7 @@ from mos import audit
 from mos.auth.deps import require_brand_permission
 from mos.auth.rbac import Principal
 from mos.auth.sessions import current_principal
+from mos.connectors.dataforseo.connector import DEFAULT_BUDGET_USD, normalise_keywords
 from mos.db import get_session
 from mos.models import ApiUsage, Brand, DataQualityCheck, IntegrationConnection, SyncError, SyncRun
 from mos.sync.factory import UnsupportedIntegration, build_connector
@@ -27,7 +29,7 @@ CATALOG: list[dict[str, Any]] = [
     {"key": "google_ads", "name": "Google Ads API", "phase": 1, "available": False},
     {"key": "ga4", "name": "Google Analytics 4 (BigQuery export)", "phase": 1, "available": False},
     {"key": "search_console", "name": "Google Search Console", "phase": 1, "available": True},
-    {"key": "dataforseo", "name": "DataForSEO", "phase": 1, "available": False},
+    {"key": "dataforseo", "name": "DataForSEO (keyword rankings)", "phase": 1, "available": True},
     {"key": "merchant_center", "name": "Google Merchant API", "phase": 2, "available": False},
     {"key": "bing_webmaster", "name": "Bing Webmaster Tools", "phase": 2, "available": False},
     {"key": "meta_ads", "name": "Meta Marketing API", "phase": 3, "available": False},
@@ -39,7 +41,8 @@ AVAILABLE = {c["key"] for c in CATALOG if c["available"]}
 SERVICE_ACCOUNT_AUTH = {"search_console"}
 SERVICE_ACCOUNT_REF = "none:service-account"
 # Search Console data changes daily; syncing more often only re-reads the same days.
-MIN_FREQUENCY_MINUTES = {"search_console": 720}
+MIN_FREQUENCY_MINUTES = {"search_console": 720, "dataforseo": 1440}
+DOMAIN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 
 
 def enqueue(task_name: str, *args: Any) -> None:
@@ -61,8 +64,12 @@ class ConnectionIn(BaseModel):
     client_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,128}$")
     webhook_secret_ref: str | None = None
     sync_frequency_minutes: int = Field(default=15, ge=5, le=1440)
+    # DataForSEO: the password sits behind secret_ref and the API login behind login_ref.
+    login_ref: str | None = None
+    keywords: list[dict[str, str]] | None = None
+    monthly_budget_usd: Decimal | None = Field(default=None, ge=1, le=1000)
 
-    @field_validator("secret_ref", "webhook_secret_ref")
+    @field_validator("secret_ref", "webhook_secret_ref", "login_ref")
     @classmethod
     def _ref(cls, v: str | None) -> str | None:
         if v is not None and not v.startswith(("gsm:", "env:")):
@@ -70,14 +77,30 @@ class ConnectionIn(BaseModel):
         return v
 
 
-def _connection_config(body: ConnectionIn) -> dict[str, str]:
-    config: dict[str, str] = {}
+def _connection_config(body: ConnectionIn) -> dict[str, Any]:
+    config: dict[str, Any] = {}
     if body.webhook_secret_ref:
         config["webhook_secret_ref"] = body.webhook_secret_ref
     if body.client_id:
         config["client_id"] = body.client_id
         config["auth"] = "client_credentials"
+    if body.integration_key == "dataforseo":
+        config["login_ref"] = body.login_ref
+        config["keywords"] = _keywords(body.keywords)
+        config["monthly_budget_usd"] = str(body.monthly_budget_usd or DEFAULT_BUDGET_USD)
     return config
+
+
+def _keywords(raw: Any) -> list[dict[str, Any]]:
+    try:
+        return normalise_keywords(raw)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Keywords: {e}") from e
+
+
+class KeywordsIn(BaseModel):
+    keywords: list[dict[str, str]]
+    monthly_budget_usd: Decimal | None = Field(default=None, ge=1, le=1000)
 
 
 class BackfillIn(BaseModel):
@@ -115,6 +138,8 @@ class ConnectionOut(BaseModel):
     data_status: Literal["live", "cached", "unavailable"]
     usage_30d: dict[str, float]
     quality: list[dict[str, str]]
+    keywords: list[dict[str, Any]] | None = None
+    monthly_budget_usd: str | None = None
 
 
 def _data_status(c: IntegrationConnection) -> Literal["live", "cached", "unavailable"]:
@@ -163,6 +188,8 @@ async def _out(db: AsyncSession, c: IntegrationConnection) -> ConnectionOut:
         data_status=_data_status(c),
         usage_30d=usage,
         quality=quality,
+        keywords=(c.config or {}).get("keywords"),
+        monthly_budget_usd=(c.config or {}).get("monthly_budget_usd"),
     )
 
 
@@ -219,7 +246,16 @@ async def create_connection(
     if not service_account and not body.secret_ref:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "secret_ref is required")
     account = body.external_account_id.strip()
-    if body.integration_key == "search_console":
+    if body.integration_key == "dataforseo":
+        account = account.lower().removeprefix("https://").removeprefix("http://").removeprefix("www.")
+        account = account.rstrip("/")
+        if not DOMAIN.fullmatch(account):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter the brand's domain, e.g. etravelsim.com"
+            )
+        if not body.login_ref:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "login_ref is required")
+    elif body.integration_key == "search_console":
         if not re.fullmatch(r"sc-domain:[a-z0-9.-]+\.[a-z]{2,}|https?://[^\s]+/", account):
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -381,3 +417,39 @@ async def runs(
             )
         )
     return out
+
+
+@router.put("/{cid}/keywords", response_model=ConnectionOut)
+async def update_keywords(
+    cid: uuid.UUID,
+    body: KeywordsIn,
+    request: Request,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> ConnectionOut:
+    """Replace a DataForSEO connection's tracked keywords (and optionally its monthly budget)."""
+    conn = await _get_conn(db, principal, cid, "integrations.manage")
+    if conn.integration_key != "dataforseo":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Only DataForSEO connections track keywords"
+        )
+    config = dict(conn.config or {})
+    before = {"keywords": len(config.get("keywords") or []), "budget": config.get("monthly_budget_usd")}
+    config["keywords"] = _keywords(body.keywords)
+    if body.monthly_budget_usd is not None:
+        config["monthly_budget_usd"] = str(body.monthly_budget_usd)
+    conn.config = config
+    audit.record(
+        db,
+        actor_type="user",
+        actor_id=str(principal.user_id),
+        action="integration.keywords",
+        object_type="integration_connection",
+        object_id=str(conn.id),
+        brand_id=conn.brand_id,
+        before=before,
+        after={"keywords": len(config["keywords"]), "budget": config.get("monthly_budget_usd")},
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    await db.commit()
+    return await _out(db, conn)

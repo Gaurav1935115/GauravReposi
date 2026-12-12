@@ -38,6 +38,18 @@ sources:
       - name: site_daily
       - name: page_query_daily
 
+  - name: raw_dataforseo
+    description: Daily Google organic rank rows written by the platform's DataForSEO connector.
+    database: "{{ var('raw_project') or target.project }}"
+    schema: raw_dataforseo
+    config:
+      loaded_at_field: _ingested_at
+      freshness:
+        warn_after: { count: 36, period: hour }
+        error_after: { count: 96, period: hour }
+    tables:
+      - name: serp_rank_daily
+
   - name: ga4_matrix
     description: Native GA4 BigQuery export, Matrix property (dataset analytics_337393386).
     database: "{{ var('source_project') }}"
