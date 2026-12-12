@@ -13,6 +13,7 @@ import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import type { Value } from "@/lib/sort";
 import { useSortable, type Column } from "@/components/SortableTable";
 import { chartLines } from "@/lib/googleAds";
+import { TabIcon } from "@/components/TabIcon";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const METRICS: [Metric, string][] = [["clicks", "Clicks"], ["impressions", "Impressions"], ["ctr", "Click-through rate"], ["position", "Average position"]];
@@ -221,7 +222,8 @@ function BrandBlock({ b }: { b: BrandSearch }) {
           <div role="tablist" aria-label="Search Console views" className="flex flex-wrap gap-1 text-sm">
             {VIEWS.map(([key, label]) => (
               <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
-                className={`rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                <TabIcon name={key} />
                 {label}
               </button>
             ))}

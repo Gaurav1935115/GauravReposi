@@ -12,6 +12,7 @@ import { useSortable, type Column } from "@/components/SortableTable";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { LoadingBlock, Refreshing } from "@/components/Spinner";
+import { TabIcon } from "@/components/TabIcon";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const VIEWS = [["overview", "Overview"], ["sales", "Shopify sales channels"], ["ga4", "GA4 channels"]] as const;
@@ -244,7 +245,8 @@ function BrandBlock({ b }: { b: BrandRecon }) {
           <div role="tablist" aria-label="Reconciliation views" className="flex flex-wrap gap-1 text-sm">
             {VIEWS.map(([key, label]) => (
               <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
-                className={`rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 ${view === key ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 hover:bg-slate-100"}`}>
+                <TabIcon name={key} />
                 {label}
               </button>
             ))}

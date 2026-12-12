@@ -11,6 +11,7 @@ import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import { useSortable, type Column } from "@/components/SortableTable";
+import { TabIcon } from "@/components/TabIcon";
 
 const READ_STYLE = { complete: "text-green-700", partial: "text-amber-700", unreadable: "text-slate-400" };
 
@@ -343,7 +344,8 @@ export default function KnowledgePage() {
       <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200 text-sm">
         {tabs.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`-mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+            className={`inline-flex items-center gap-1.5 -mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+            <TabIcon name={key} />
             {label}
           </button>
         ))}

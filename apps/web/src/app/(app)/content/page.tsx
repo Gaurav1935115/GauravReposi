@@ -13,6 +13,7 @@ import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { LoadingBlock, Refreshing, Spinner } from "@/components/Spinner";
 import { useSortable, type Column } from "@/components/SortableTable";
+import { TabIcon } from "@/components/TabIcon";
 
 const POLL_MS = 4000;
 const BTN = "rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 disabled:opacity-50";
@@ -565,7 +566,8 @@ function ArticleView({ id, onBack }: { id: string; onBack: () => void }) {
       <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200 text-sm">
         {tabs.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={current === key} onClick={() => { setTab(key); setEditing(false); }}
-            className={`-mb-px border-b-2 px-3 py-1.5 ${current === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"} ${key === "checks" && errors ? "text-red-700" : ""}`}>
+            className={`inline-flex items-center gap-1.5 -mb-px border-b-2 px-3 py-1.5 ${current === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"} ${key === "checks" && errors ? "text-red-700" : ""}`}>
+            <TabIcon name={key} />
             {label}
           </button>
         ))}

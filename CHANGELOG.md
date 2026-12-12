@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Changed (icons on menus and tabs)
+- Every sidebar menu item and every sub-tab now has an icon before its name (Lucide line icons, `lucide-react`), in light and dark mode; the active item's icon takes the highlight colour. Sub-tab icons come from one shared map (`components/TabIcon.tsx`), so the same tab key shows the same icon on every page.
 ### Added (Backlink Intelligence v1)
 - Backlink Intelligence page (read-only; nothing contacts any site). A weekly check (Mondays 09:00 IST) or Run now (integrations.manage) with a progress bar pulls from DataForSEO's Backlinks API: the backlink profile of the brand and up to 8 competitors (rank, linking sites, backlinks, nofollow, broken, spam score, change since the last check, history), the brand's 1,000 strongest linking sites and the 200 most recently lost, new and lost sites in the last 30 days, the top 200 anchors, and the **link gap**: sites linking to a competitor but not to the brand, merged across competitors, with each site's own rank and spam score, link type (followed / mostly nofollow / mostly sponsored), best prospects first. Likely spam (score 30+) is flagged and hidden by default.
 - Sub-tabs Overview, Link gap, Linking sites (all / new / lost), Anchors, Settings (competitors, monthly budget, weekly on/off); every table sortable, searchable, exportable, 50 rows per page.
