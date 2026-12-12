@@ -99,7 +99,39 @@ def test_campaigns_and_wasted_terms() -> None:
 
 def test_ads_sql_is_parameterised() -> None:
     for sql in ADS_SQL.values():
-        assert "$sums" not in sql and "@brand" in sql
+        assert "$sums" not in sql and "$value" not in sql and "@brand" in sql
+
+
+def test_entities_with_comparison() -> None:
+    es = ga.entities(
+        [
+            {
+                "ad_group_id": "1",
+                "name": "A",
+                "cost": 0,
+                "clicks": 0,
+                "impressions": 5,
+                "conversions": 0,
+                "conversions_value": 0,
+                "prev_cost": 100,
+                "prev_conversions_value": 250,
+            },
+            {
+                "ad_group_id": "2",
+                "name": "B",
+                "cost": 80,
+                "clicks": 4,
+                "impressions": 40,
+                "conversions": 2,
+                "conversions_value": 160,
+            },
+        ],
+        "ad_group_id",
+        "name",
+        compare=True,
+    )
+    assert [e.id for e in es] == ["2", "1"] and es[0].cpc == 20 and es[0].roas == 2
+    assert es[1].roas is None and es[1].prev_roas == 2.5 and es[1].quality_score is None
 
 
 @pytest.fixture
@@ -137,6 +169,39 @@ def test_google_ads_api(db_ready: None) -> None:
                     "prev_conversions_value": 9000,
                 }
             ],
+            ("etravelsim", "ad_groups"): [
+                {
+                    "ad_group_id": "g1",
+                    "name": "Brand",
+                    "campaign": "A",
+                    "status": "ENABLED",
+                    "cost": 500,
+                    "clicks": 50,
+                    "impressions": 1000,
+                    "conversions": 5,
+                    "conversions_value": 1500,
+                    "prev_cost": 400,
+                    "prev_conversions_value": 800,
+                }
+            ],
+            ("etravelsim", "keywords"): [
+                {
+                    "keyword_id": "g1~9",
+                    "keyword": "etravelsim",
+                    "match_type": "EXACT",
+                    "status": "ENABLED",
+                    "quality_score": 10,
+                    "ad_group": "Brand",
+                    "campaign": "A",
+                    "cost": 200,
+                    "clicks": 40,
+                    "impressions": 400,
+                    "conversions": 4,
+                    "conversions_value": 900,
+                    "prev_cost": 0,
+                    "prev_conversions_value": 0,
+                }
+            ],
             ("etravelsim", "terms"): [
                 {
                     "search_term": "free esim",
@@ -159,6 +224,12 @@ def test_google_ads_api(db_ready: None) -> None:
     t = {x["key"]: x for x in et["totals"]}
     assert t["cost"]["current"] == 7000 and t["cost"]["previous"] is None and et["compared"] is False
     assert et["campaigns"][0]["roas"] == 3 and et["campaigns"][0]["prev_roas"] is None
+    # 10 days loaded: the previous 7-day period has 3 known days, the rest are gaps (never zero).
+    prev = et["previous_daily"]
+    assert len(prev) == 7 and [d["cost"] for d in prev].count(None) == 4
+    g, k = et["ad_groups"][0], et["keywords"][0]
+    assert g["roas"] == 3 and g["cpc"] == 10 and g["prev_roas"] is None  # no full earlier period
+    assert k["name"] == "etravelsim" and k["quality_score"] == 10 and k["ctr"] == 0.1 and k["cpa"] == 50
     assert et["wasted_spend"] == 300 and et["terms_total"] == 1
     m = by["matrix"]
     assert m["totals"] == [] and m["data_status"] == "unavailable"

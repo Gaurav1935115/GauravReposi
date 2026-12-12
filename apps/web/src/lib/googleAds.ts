@@ -30,6 +30,27 @@ export type Campaign = {
   prev_roas: number | null;
 };
 
+export type Entity = {
+  id: string;
+  name: string | null;
+  campaign: string | null;
+  ad_group: string | null;
+  match_type: string | null;
+  status: string | null;
+  quality_score: number | null;
+  cost: number;
+  clicks: number;
+  impressions: number;
+  ctr: number | null;
+  cpc: number | null;
+  conversions: number;
+  conversions_value: number;
+  cpa: number | null;
+  roas: number | null;
+  prev_cost: number;
+  prev_roas: number | null;
+};
+
 export type Term = {
   search_term: string;
   campaign: string | null;
@@ -53,7 +74,10 @@ export type BrandAds = {
   compared: boolean;
   totals: AdsTotal[];
   daily: AdsDay[];
+  previous_daily: AdsDay[];
   campaigns: Campaign[];
+  ad_groups: Entity[];
+  keywords: Entity[];
   terms: Term[];
   terms_total: number;
   wasted_spend: number | null;
@@ -103,4 +127,35 @@ export function channelLabel(c: string | null): string {
 export function statusLabel(s: string | null): string {
   if (!s) return "—";
   return s.charAt(0) + s.slice(1).toLowerCase().replaceAll("_", " ");
+}
+
+/** Case-insensitive match of a search box against any of the given fields. */
+export function matches(text: string, ...fields: (string | null | undefined)[]): boolean {
+  const q = text.trim().toLowerCase();
+  return !q || fields.some((f) => f?.toLowerCase().includes(q));
+}
+
+export type ChartPoint = { i: number; x: number; y: number; value: number };
+
+/** Current and previous-period lines on one scale. Gaps (null days) break a line; never drawn as zero. */
+export function chartLines(cur: (number | null)[], prev: (number | null)[], width: number, height: number) {
+  const known = [...cur, ...prev].filter((v): v is number => v !== null && Number.isFinite(v));
+  const max = known.length ? Math.max(...known) : 0;
+  const n = Math.max(cur.length, 1);
+  const step = n > 1 ? width / (n - 1) : 0;
+  const line = (vals: (number | null)[]) => {
+    const segs: ChartPoint[][] = [];
+    let seg: ChartPoint[] = [];
+    vals.forEach((v, i) => {
+      if (v === null || !Number.isFinite(v)) {
+        if (seg.length) segs.push(seg);
+        seg = [];
+        return;
+      }
+      seg.push({ i, x: i * step, y: height - (max ? (v / max) * height : 0), value: v });
+    });
+    if (seg.length) segs.push(seg);
+    return segs;
+  };
+  return { current: line(cur), previous: line(prev), max, step };
 }

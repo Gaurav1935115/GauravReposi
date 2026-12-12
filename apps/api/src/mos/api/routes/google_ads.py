@@ -60,6 +60,27 @@ class CampaignOut(BaseModel):
     prev_roas: float | None
 
 
+class EntityOut(BaseModel):
+    id: str
+    name: str | None
+    campaign: str | None
+    ad_group: str | None
+    match_type: str | None
+    status: str | None
+    quality_score: int | None
+    cost: float
+    clicks: int
+    impressions: int
+    ctr: float | None
+    cpc: float | None
+    conversions: float
+    conversions_value: float
+    cpa: float | None
+    roas: float | None
+    prev_cost: float
+    prev_roas: float | None
+
+
 class TermOut(BaseModel):
     search_term: str
     campaign: str | None
@@ -83,7 +104,10 @@ class BrandAdsOut(BaseModel):
     compared: bool
     totals: list[TotalOut]
     daily: list[DayOut]
+    previous_daily: list[DayOut]  # same length as daily, day i of the previous period
     campaigns: list[CampaignOut]
+    ad_groups: list[EntityOut]
+    keywords: list[EntityOut]
     terms: list[TermOut]
     terms_total: int
     wasted_spend: float | None
@@ -130,7 +154,10 @@ async def google_ads(
         start = prev_start = prev_end = None
         totals: list[TotalOut] = []
         days_out: list[DayOut] = []
+        prev_days: list[DayOut] = []
         camps: list[CampaignOut] = []
+        groups: list[EntityOut] = []
+        keywords: list[EntityOut] = []
         terms: list[TermOut] = []
         terms_total, wasted, compared = 0, None, False
         if end is not None:
@@ -140,10 +167,29 @@ async def google_ads(
             compared = ga.loaded_days(day_rows, prev_start, prev_end) == days
             totals = [TotalOut(**vars(t)) for t in ga.totals(day_rows, start, end, prev_start, prev_end)]
             days_out = [DayOut(**vars(d)) for d in ga.daily(day_rows, start, end)]
+            prev_days = [DayOut(**vars(d)) for d in ga.daily(day_rows, prev_start, prev_end)]
             camps = [
                 CampaignOut(**vars(c))
                 for c in ga.campaigns(
                     reader.google_ads(b.slug, "campaigns", start, end, prev_start), compared
+                )
+            ]
+            groups = [
+                EntityOut(**vars(e))
+                for e in ga.entities(
+                    reader.google_ads(b.slug, "ad_groups", start, end, prev_start),
+                    "ad_group_id",
+                    "name",
+                    compared,
+                )
+            ]
+            keywords = [
+                EntityOut(**vars(e))
+                for e in ga.entities(
+                    reader.google_ads(b.slug, "keywords", start, end, prev_start),
+                    "keyword_id",
+                    "keyword",
+                    compared,
                 )
             ]
             all_terms = ga.terms(reader.google_ads(b.slug, "terms", start, end, start), 10**6)
@@ -163,7 +209,10 @@ async def google_ads(
                 compared=compared,
                 totals=totals,
                 daily=days_out,
+                previous_daily=prev_days,
                 campaigns=camps,
+                ad_groups=groups,
+                keywords=keywords,
                 terms=terms,
                 terms_total=terms_total,
                 wasted_spend=wasted,

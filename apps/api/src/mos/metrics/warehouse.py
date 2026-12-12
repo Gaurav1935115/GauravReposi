@@ -70,15 +70,33 @@ ADS_SQL: dict[str, str] = {
                 where brand = @brand and date between @prev_start and @end group by date""",
     "campaigns": """
                 select campaign_id, any_value(campaign_name) as name, any_value(channel_type) as channel,
-                  any_value(campaign_status) as status, $sums,
-                  sum(if(date >= @start, conversions_value, 0)) as conversions_value,
-                  sum(if(date < @start, conversions_value, 0)) as prev_conversions_value
+                  any_value(campaign_status) as status, $sums, $value
                 from $campaigns
                 where brand = @brand and date between @prev_start and @end
                 group by campaign_id
                 having cost > 0 or prev_cost > 0 or impressions > 0
                 order by cost desc
                 limit 500""",
+    "ad_groups": """
+                select ad_group_id, any_value(ad_group_name) as name, any_value(campaign_name) as campaign,
+                  any_value(ad_group_status) as status, $sums, $value
+                from $ad_groups
+                where brand = @brand and date between @prev_start and @end
+                group by ad_group_id
+                having cost > 0 or prev_cost > 0 or impressions > 0
+                order by cost desc
+                limit 1000""",
+    "keywords": """
+                select concat(ad_group_id, '~', criterion_id) as keyword_id, any_value(keyword) as keyword,
+                  any_value(match_type) as match_type, any_value(keyword_status) as status,
+                  any_value(quality_score) as quality_score, any_value(ad_group_name) as ad_group,
+                  any_value(campaign_name) as campaign, $sums, $value
+                from $keywords
+                where brand = @brand and date between @prev_start and @end
+                group by keyword_id
+                having cost > 0 or prev_cost > 0 or impressions > 0
+                order by cost desc
+                limit 2000""",
     "terms": """
                 select search_term, any_value(campaign_name) as campaign,
                   any_value(search_term_status) as status, $sums
@@ -89,7 +107,9 @@ ADS_SQL: dict[str, str] = {
                 order by cost desc
                 limit 1000""",
 }
-ADS_SQL = {k: v.replace("$sums", _ADS_SUMS.strip()) for k, v in ADS_SQL.items()}
+_ADS_VALUE = """sum(if(date >= @start, conversions_value, 0)) as conversions_value,
+                  sum(if(date < @start, conversions_value, 0)) as prev_conversions_value"""
+ADS_SQL = {k: v.replace("$sums", _ADS_SUMS.strip()).replace("$value", _ADS_VALUE) for k, v in ADS_SQL.items()}
 ADS_VIEWS = tuple(ADS_SQL)
 CACHE_SECONDS = 300  # marts rebuild hourly; 5 minutes keeps dashboards cheap without going stale
 
@@ -247,6 +267,8 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         self.ads_tables = {
             "campaigns": f"`{project}.mos_stg.stg_google_ads__campaign_daily`",
             "terms": self.terms_table,
+            "ad_groups": f"`{project}.mos_stg.stg_google_ads__ad_group_daily`",
+            "keywords": f"`{project}.mos_stg.stg_google_ads__keyword_daily`",
         }
         self.products_table = f"`{project}.mos_marts.product_daily`"
         self.ranks_table = f"`{project}.mos_stg.stg_dataforseo__serp_rank_daily`"

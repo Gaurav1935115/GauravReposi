@@ -191,3 +191,60 @@ def terms(rows: list[dict[str, Any]], n: int) -> list[Term]:
 
 def wasted_spend(ts: list[Term]) -> float:
     return sum(t.cost for t in ts if t.wasted)
+
+
+@dataclass(frozen=True)
+class Entity:
+    """An ad group or keyword over the period, with the previous period's spend and ROAS."""
+
+    id: str
+    name: str | None
+    campaign: str | None
+    ad_group: str | None
+    match_type: str | None
+    status: str | None
+    quality_score: int | None
+    cost: float
+    clicks: int
+    impressions: int
+    ctr: float | None
+    cpc: float | None
+    conversions: float
+    conversions_value: float
+    cpa: float | None
+    roas: float | None
+    prev_cost: float
+    prev_roas: float | None
+
+
+def entities(rows: list[dict[str, Any]], id_key: str, name_key: str, compare: bool) -> list[Entity]:
+    out = []
+    for r in rows:
+        cost, conv, value = _f(r["cost"]), _f(r["conversions"]), _f(r["conversions_value"])
+        clicks, impressions = int(r.get("clicks") or 0), int(r.get("impressions") or 0)
+        prev_cost = _f(r.get("prev_cost"))
+        qs = r.get("quality_score")
+        out.append(
+            Entity(
+                id=str(r[id_key]),
+                name=r.get(name_key),
+                campaign=r.get("campaign"),
+                ad_group=r.get("ad_group"),
+                match_type=r.get("match_type"),
+                status=r.get("status"),
+                quality_score=int(qs) if qs is not None else None,
+                cost=cost,
+                clicks=clicks,
+                impressions=impressions,
+                ctr=clicks / impressions if impressions else None,
+                cpc=cost / clicks if clicks else None,
+                conversions=conv,
+                conversions_value=value,
+                cpa=cost / conv if conv else None,
+                roas=value / cost if cost else None,
+                prev_cost=prev_cost,
+                prev_roas=_ratio(_f(r.get("prev_conversions_value")), prev_cost) if compare else None,
+            )
+        )
+    out.sort(key=lambda e: (-e.cost, -e.impressions, e.id))
+    return out

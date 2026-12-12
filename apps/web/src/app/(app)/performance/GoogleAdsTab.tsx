@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import {
-  adsChange, channelLabel, fmtAds, statusLabel,
-  type BrandAds, type Campaign, type GoogleAds, type Term,
+  adsChange, channelLabel, chartLines, fmtAds, matches, statusLabel,
+  type BrandAds, type Campaign, type Entity, type GoogleAds, type Term,
 } from "@/lib/googleAds";
 import { useSortable, type Column } from "@/components/SortableTable";
-import { chartPoints, type Day } from "@/lib/searchConsole";
 import { useSession } from "@/lib/session";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
-const VIEWS = [["overview", "Overview"], ["campaigns", "Campaigns"], ["terms", "Search terms"]] as const;
+const VIEWS = [
+  ["overview", "Overview"], ["campaigns", "Campaigns"], ["ad_groups", "Ad groups"], ["keywords", "Keywords"], ["terms", "Search terms"],
+] as const;
 const METRICS = [["cost", "Spend"], ["conversions", "Conversions"], ["conversions_value", "Conversion value"]] as const;
 type Metric = (typeof METRICS)[number][0];
 const W = 720;
@@ -20,19 +21,28 @@ const H = 140;
 
 function Trend({ b }: { b: BrandAds }) {
   const [metric, setMetric] = useState<Metric>("cost");
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHover] = useState<{ i: number; left: number; top: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const unit = metric === "conversions" ? "count" : "money";
-  // chartPoints plots the `clicks` field; it carries the chosen metric here.
-  const days: Day[] = useMemo(
-    () => b.daily.map((d) => ({ date: d.date, clicks: d[metric], impressions: null, ctr: null, position: null })),
-    [b.daily, metric],
-  );
-  const { segments, max } = useMemo(() => chartPoints(days, "clicks", W, H), [days]);
-  const points = segments.flat();
-  const hp = hover === null ? null : points.find((p) => p.day.date === days[hover]?.date) ?? null;
-  const step = days.length > 1 ? W / (days.length - 1) : W;
+  const cur = useMemo(() => b.daily.map((d) => d[metric]), [b.daily, metric]);
+  const prev = useMemo(() => b.previous_daily.map((d) => d[metric]), [b.previous_daily, metric]);
+  const { current, previous, max, step } = useMemo(() => chartLines(cur, prev, W, H), [cur, prev]);
+  const hasPrev = previous.length > 0;
+
+  function onMove(e: React.MouseEvent<SVGSVGElement>) {
+    const svg = e.currentTarget.getBoundingClientRect();
+    const outer = box.current?.getBoundingClientRect();
+    if (!outer) return;
+    const frac = (e.clientX - svg.left) / svg.width;
+    const i = Math.max(0, Math.min(b.daily.length - 1, Math.round(frac * (b.daily.length - 1))));
+    const x = e.clientX - outer.left;
+    // Keep the tooltip beside the pointer, flipping to the left near the right edge.
+    setHover({ i, left: x > outer.width - 230 ? x - 224 : x + 14, top: e.clientY - outer.top + 14 });
+  }
+
+  const hx = hover === null ? null : hover.i * step;
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3">
+    <div ref={box} className="relative rounded-lg border border-slate-200 bg-white p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         {METRICS.map(([m, label]) => (
           <button key={m} type="button" onClick={() => setMetric(m)}
@@ -40,30 +50,56 @@ function Trend({ b }: { b: BrandAds }) {
             {label}
           </button>
         ))}
-        <span className="ml-auto text-xs text-slate-500">
-          {hp ? `${hp.day.date}: ${fmtAds(hp.value, unit, b.currency)}` : "Hover the chart for daily values"}
+        <span className="ml-auto flex items-center gap-3 text-xs text-slate-600">
+          <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" stroke="#2563eb" strokeWidth="2" /></svg>{b.start} to {b.end}</span>
+          {hasPrev && (
+            <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" x2="22" y1="3" y2="3" stroke="#64748b" strokeWidth="2" strokeDasharray="4 3" /></svg>{b.previous_start} to {b.previous_end}</span>
+          )}
         </span>
       </div>
-      {points.length === 0 ? (
+      {current.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500">No daily data in this period.</p>
       ) : (
         <div className="flex gap-2">
           <div className="flex w-16 flex-col justify-between text-right text-[11px] text-slate-500" style={{ height: H }}>
             <span>{fmtAds(max, unit, b.currency)}</span><span>0</span>
           </div>
-          <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} preserveAspectRatio="none" className="h-36 w-full" role="img"
-            aria-label={`Google Ads ${metric} per day`} onMouseLeave={() => setHover(null)}>
+          <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} preserveAspectRatio="none" className="h-36 w-full cursor-crosshair" role="img"
+            aria-label={`Google Ads ${metric} per day, this period and the previous one`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
             <line x1={0} x2={W} y1={H} y2={H} stroke="#e2e8f0" vectorEffect="non-scaling-stroke" />
-            {segments.map((seg, i) => (
-              <polyline key={i} points={seg.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#2563eb"
+            {previous.map((seg, i) => (
+              <polyline key={`p${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" stroke="#64748b"
+                strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            ))}
+            {current.map((seg, i) => (
+              <polyline key={`c${i}`} points={seg.map((pt) => `${pt.x},${pt.y}`).join(" ")} fill="none" stroke="#2563eb"
                 strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
-            {hp && <line x1={hp.x} x2={hp.x} y1={0} y2={H} stroke="#94a3b8" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-            {days.map((d, i) => (
-              <rect key={d.date} x={i * step - step / 2} y={-4} width={step} height={H + 8} fill="transparent" onMouseEnter={() => setHover(i)} />
-            ))}
+            {hx !== null && <line x1={hx} x2={hx} y1={0} y2={H} stroke="#94a3b8" vectorEffect="non-scaling-stroke" />}
           </svg>
         </div>
+      )}
+      {hover && hx !== null && (
+        <>
+          <div role="tooltip" className="pointer-events-none absolute z-10 min-w-48 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"
+            style={{ left: hover.left, top: hover.top }}>
+            <p className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 bg-blue-600" />{b.daily[hover.i]?.date}</span>
+              <span className="font-semibold">{fmtAds(cur[hover.i], unit, b.currency)}</span>
+            </p>
+            {hasPrev && (
+              <p className="mt-1 flex items-center justify-between gap-3 text-slate-600">
+                <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2 border-dashed border-slate-500" />{b.previous_daily[hover.i]?.date}</span>
+                <span className="font-semibold">{fmtAds(prev[hover.i], unit, b.currency)}</span>
+              </p>
+            )}
+            {hasPrev && cur[hover.i] !== null && prev[hover.i] !== null && prev[hover.i] !== 0 && (
+              <p className="mt-1 border-t border-slate-100 pt-1 text-slate-500">
+                {(((cur[hover.i] as number) - (prev[hover.i] as number)) / (prev[hover.i] as number) * 100).toFixed(1)}% vs previous
+              </p>
+            )}
+          </div>
+        </>
       )}
       <div className="mt-1 flex justify-between pl-[4.5rem] text-[11px] text-slate-500"><span>{b.start}</span><span>{b.end}</span></div>
     </div>
@@ -121,13 +157,27 @@ function campaignColumns(b: BrandAds): Column<Campaign>[] {
   ];
 }
 
+function SearchBox({ value, onChange, label, shown, total }: { value: string; onChange: (v: string) => void; label: string; shown: number; total: number }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label}
+        className="w-72 rounded border border-slate-300 px-2 py-1" aria-label={label} />
+      <span className="text-xs text-slate-500">{shown === total ? `${total} shown` : `${shown} of ${total} shown`}</span>
+    </div>
+  );
+}
+
 function Campaigns({ b }: { b: BrandAds }) {
+  const [text, setText] = useState("");
   const cols = useMemo(() => campaignColumns(b), [b]);
-  const { sorted, header } = useSortable(b.campaigns, cols);
+  const rows = useMemo(() => b.campaigns.filter((c) => matches(text, c.name, c.channel && channelLabel(c.channel))), [b.campaigns, text]);
+  const { sorted, header } = useSortable(rows, cols);
   if (b.campaigns.length === 0) return <p className="text-sm text-slate-500">No campaign spend in this period.</p>;
   return (
+    <div className="space-y-2">
+    <SearchBox value={text} onChange={setText} label="Search campaigns" shown={rows.length} total={b.campaigns.length} />
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-      <table className="w-full text-sm">
+      <table className="w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
         <thead className="bg-slate-50 text-left text-xs text-slate-500">
           <tr>{cols.map((c) => header(c))}</tr>
         </thead>
@@ -147,6 +197,79 @@ function Campaigns({ b }: { b: BrandAds }) {
           ))}
         </tbody>
       </table>
+    </div>
+    </div>
+  );
+}
+
+type Kind = "ad_groups" | "keywords";
+
+function entityColumns(kind: Kind, b: BrandAds): Column<Entity>[] {
+  const kw = kind === "keywords";
+  return [
+    { key: "name", label: kw ? "Keyword" : "Ad group", value: (e) => e.name, className: "px-3 py-2" },
+    ...(kw
+      ? [
+          { key: "match", label: "Match", value: (e: Entity) => statusLabel(e.match_type) },
+          { key: "qs", label: "Quality", value: (e: Entity) => e.quality_score, className: "text-right" },
+          { key: "ad_group", label: "Ad group", value: (e: Entity) => e.ad_group },
+        ]
+      : []),
+    { key: "campaign", label: "Campaign", value: (e) => e.campaign },
+    { key: "status", label: "Status", value: (e) => statusLabel(e.status) },
+    { key: "cost", label: `Spend (${b.currency ?? "?"})`, value: (e) => e.cost, className: "text-right" },
+    { key: "clicks", label: "Clicks", value: (e) => e.clicks, className: "text-right" },
+    { key: "ctr", label: "CTR", value: (e) => e.ctr, className: "text-right" },
+    { key: "cpc", label: "CPC", value: (e) => e.cpc, first: "asc", className: "text-right" },
+    { key: "conversions", label: "Conv.", value: (e) => e.conversions, className: "text-right" },
+    { key: "cpa", label: "Cost / conv.", value: (e) => e.cpa, first: "asc", className: "text-right" },
+    { key: "roas", label: "ROAS", value: (e) => e.roas, className: "text-right" },
+    { key: "prev_roas", label: "ROAS before", value: (e) => e.prev_roas, className: "px-3 text-right" },
+  ];
+}
+
+function EntityTable({ b, kind }: { b: BrandAds; kind: Kind }) {
+  const [text, setText] = useState("");
+  const all = b[kind];
+  const kw = kind === "keywords";
+  const cols = useMemo(() => entityColumns(kind, b), [kind, b]);
+  const rows = useMemo(() => all.filter((e) => matches(text, e.name, e.campaign, e.ad_group)), [all, text]);
+  const { sorted, header } = useSortable(rows, cols);
+  if (all.length === 0) return <p className="text-sm text-slate-500">No {kw ? "keyword" : "ad group"} data in this period.</p>;
+  return (
+    <div className="space-y-2">
+      <SearchBox value={text} onChange={setText} label={kw ? "Search keywords, ad groups or campaigns" : "Search ad groups or campaigns"}
+        shown={rows.length} total={all.length} />
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <table className="w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
+          <thead className="bg-slate-50 text-left text-xs text-slate-500">
+            <tr>{cols.map((c) => header(c))}</tr>
+          </thead>
+          <tbody>
+            {sorted.map((e) => (
+              <tr key={e.id} className="border-t border-slate-100">
+                <td className="px-3 py-1.5">{e.name ?? <span className="text-slate-400" title="Removed more than 14 days ago">(removed)</span>}</td>
+                {kw && <td className="text-slate-600">{statusLabel(e.match_type)}</td>}
+                {kw && (
+                  <td className={`text-right ${e.quality_score !== null && e.quality_score <= 4 ? "text-red-700" : ""}`}
+                    title="Google Ads quality score, 1 to 10">{e.quality_score ?? "—"}</td>
+                )}
+                {kw && <td className="text-slate-600">{e.ad_group ?? "—"}</td>}
+                <td className="text-slate-600">{e.campaign ?? "—"}</td>
+                <td className={e.status === "ENABLED" ? "" : "text-slate-400"}>{statusLabel(e.status)}</td>
+                <td className="text-right">{fmtAds(e.cost, "money")}</td>
+                <td className="text-right">{fmtAds(e.clicks, "count")}</td>
+                <td className="text-right">{fmtAds(e.ctr, "percent")}</td>
+                <td className="text-right">{fmtAds(e.cpc, "money")}</td>
+                <td className="text-right">{fmtAds(e.conversions, "count")}</td>
+                <td className="text-right">{fmtAds(e.cpa, "money")}</td>
+                <td className={`text-right ${e.roas !== null && e.roas < 1 ? "text-red-700" : ""}`}>{fmtAds(e.roas, "ratio")}</td>
+                <td className="px-3 text-right text-slate-500">{fmtAds(e.prev_roas, "ratio")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -182,7 +305,7 @@ function Terms({ b }: { b: BrandAds }) {
         </span>
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
           <thead className="bg-slate-50 text-left text-xs text-slate-500">
             <tr>{TERM_COLUMNS.map((c) => header(c))}</tr>
           </thead>
@@ -239,6 +362,8 @@ function BrandBlock({ b }: { b: BrandAds }) {
           </div>
           {view === "overview" && <Overview b={b} />}
           {view === "campaigns" && <Campaigns b={b} />}
+          {view === "ad_groups" && <EntityTable b={b} kind="ad_groups" />}
+          {view === "keywords" && <EntityTable b={b} kind="keywords" />}
           {view === "terms" && <Terms b={b} />}
         </>
       )}
