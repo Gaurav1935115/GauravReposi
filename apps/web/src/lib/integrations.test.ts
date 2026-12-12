@@ -12,16 +12,23 @@ describe("relativeTime", () => {
 });
 
 describe("parseKeywords", () => {
-  it("parses lines, defaults device and reports bad lines", () => {
-    const { keywords, errors } = parseKeywords("europe esim | us\njapan esim | IN | Mobile\n\nusa esim\nx | US | tablet");
+  it("accepts country names or codes and picks the search language", () => {
+    const { keywords, errors } = parseKeywords("esim türkei | Germany | Mobile\neurope esim | us\n\njapan esim | UK | desktop | en");
+    expect(errors).toEqual([]);
     expect(keywords).toEqual([
-      { keyword: "europe esim", country: "US", device: "desktop" },
-      { keyword: "japan esim", country: "IN", device: "mobile" },
+      { keyword: "esim türkei", country: "DE", device: "mobile", language: "de" },
+      { keyword: "europe esim", country: "US", device: "desktop", language: "en" },
+      { keyword: "japan esim", country: "GB", device: "desktop", language: "en" },
     ]);
-    expect(errors).toEqual([
-      'Line 4: add a two-letter country, e.g. "usa esim | US"',
-      "Line 5: device must be desktop or mobile",
-    ]);
-    expect(formatKeywords(keywords)).toBe("europe esim | US | desktop\njapan esim | IN | mobile");
+    expect(formatKeywords(keywords.slice(0, 1))).toBe("esim türkei | DE | mobile | de");
+  });
+
+  it("summarises bad lines in one message each", () => {
+    const text = ["a | Narnia", "b | Narnia", "c", "d | US | tablet", "e | Atlantis", "f | x", "g | y"].join("\n");
+    const { keywords, errors } = parseKeywords(text);
+    expect(keywords).toEqual([]);
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatch(/^6 lines \(1, 2, 3, 5, 6, …\) need a country \(not recognised: Narnia, Atlantis, x\)/);
+    expect(errors[1]).toBe("Line 4: device must be desktop or mobile.");
   });
 });

@@ -331,7 +331,9 @@ export default function IntegrationsPage() {
           <p className="text-xs text-slate-500">
             Checks each keyword&apos;s Google position once a day. Rankings can&apos;t be fetched for past days, so tracking
             starts today. Calls stop for the month when the budget is reached. One keyword per line:
-            keyword | country | device (desktop or mobile), e.g. &quot;europe esim | US | mobile&quot;.
+            keyword | country | device, e.g. &quot;esim türkei | Germany | mobile&quot;. Country can be a name or a
+            two-letter code; device is desktop (default) or mobile. Searches use the country&apos;s main language
+            (German for Germany); add a fourth column such as &quot;| en&quot; to change it.
           </p>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
             <select name="brand_id" required defaultValue={brand?.id ?? manageable[0]?.id} className="rounded border border-slate-300 px-2 py-1">
