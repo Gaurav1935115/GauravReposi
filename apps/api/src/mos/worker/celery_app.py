@@ -30,6 +30,10 @@ app.conf.update(
             "task": "mos.worker.tasks.ai_answers_weekly",
             "schedule": crontab(hour=8, minute=30, day_of_week=1),
         },
+        "backlinks-weekly": {
+            "task": "mos.worker.tasks.backlinks_weekly",
+            "schedule": crontab(hour=9, minute=0, day_of_week=1),
+        },
     },
 )
 app.autodiscover_tasks(["mos.worker"])

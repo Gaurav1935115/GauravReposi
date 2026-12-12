@@ -137,6 +137,29 @@ class DataForSEOClient:
         result: dict[str, Any] = results[0]
         return result
 
+    async def backlinks(self, endpoint: str, task: dict[str, Any]) -> dict[str, Any]:
+        """One Backlinks API live call (`summary`, `referring_domains`, `anchors`, `domain_intersection`).
+        Returns the task's first result: for list endpoints `items` and `total_count`. Backlinks API
+        access needs its own activation on the DataForSEO account; without it the task fails with
+        status 40204, which is raised as a plain-language `DataForSEOError`."""
+        data = await self._post(f"/backlinks/{endpoint}/live", [task])
+        tasks = data.get("tasks") or []
+        if not tasks:
+            raise DataForSEOError("DataForSEO returned no task")
+        t = tasks[0]
+        code = int(t.get("status_code") or 0)
+        if code == 40204:
+            raise DataForSEOError(
+                "Backlinks API isn't active on this DataForSEO account (Plans and Subscriptions)"
+            )
+        if code != 20000:
+            raise DataForSEOError(f"DataForSEO task status {code}: {t.get('status_message')}")
+        results = t.get("result") or []
+        if not results:
+            raise DataForSEOError("DataForSEO task returned no result")
+        result: dict[str, Any] = results[0]
+        return result
+
     async def user_data(self) -> dict[str, Any]:
         async with httpx.AsyncClient(
             base_url=API, auth=self._auth, transport=self._transport, timeout=30

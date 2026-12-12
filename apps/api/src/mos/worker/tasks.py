@@ -248,3 +248,69 @@ async def _ai_answers_weekly() -> dict[str, Any]:
                 app.send_task("mos.worker.tasks.ai_answers_run", args=[str(run.id)])
                 started.append(b.slug)
     return {"started": started}
+
+
+@app.task(name="mos.worker.tasks.backlinks_run")
+def backlinks_run(run_id: str) -> dict[str, Any]:
+    """Backlink Intelligence: one backlink check for one brand."""
+    return asyncio.run(_backlinks_run(uuid.UUID(run_id)))
+
+
+async def _backlinks_run(run_id: uuid.UUID) -> dict[str, Any]:
+    from mos.ai_visibility.service import NoCredentials, dataforseo_client
+    from mos.backlinks.service import run_backlinks
+    from mos.db import SessionLocal
+    from mos.models import BacklinkRun, Brand
+
+    async with SessionLocal() as db:
+        run = await db.get(BacklinkRun, run_id)
+        brand = await db.get(Brand, run.brand_id) if run else None
+        if run is None or brand is None:
+            return {"skipped": "not found"}
+        try:
+            client = await dataforseo_client(db, brand)
+            return await run_backlinks(db, client, run_id)
+        except NoCredentials as e:
+            run.status, run.message, run.finished_at = "failed", str(e), datetime.now(UTC)
+            await db.commit()
+            return {"error": "no credentials"}
+        except Exception as e:
+            await db.rollback()
+            run = await db.get(BacklinkRun, run_id)
+            if run is not None:
+                run.status, run.finished_at = "failed", datetime.now(UTC)
+                run.message = f"Check failed ({type(e).__name__})."
+                await db.commit()
+            raise
+
+
+@app.task(name="mos.worker.tasks.backlinks_weekly")
+def backlinks_weekly() -> dict[str, Any]:
+    """Weekly backlink check for every active brand with the weekly schedule on."""
+    return asyncio.run(_backlinks_weekly())
+
+
+async def _backlinks_weekly() -> dict[str, Any]:
+    from sqlalchemy import select
+
+    from mos.backlinks.service import settings_for, start_run
+    from mos.db import SessionLocal
+    from mos.models import Brand, IntegrationConnection
+
+    started = []
+    async with SessionLocal() as db:
+        if not await db.scalar(
+            select(IntegrationConnection.id)
+            .where(IntegrationConnection.integration_key == "dataforseo")
+            .limit(1)
+        ):
+            return {"started": [], "skipped": "DataForSEO not connected"}
+        for b in (await db.scalars(select(Brand).where(Brand.active))).all():
+            if not (await settings_for(db, b)).weekly:
+                continue
+            run = await start_run(db, b, "schedule", None, datetime.now(UTC))
+            if run is not None:
+                await db.commit()
+                app.send_task("mos.worker.tasks.backlinks_run", args=[str(run.id)])
+                started.append(b.slug)
+    return {"started": started}
