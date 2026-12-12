@@ -46,6 +46,32 @@ MARKETS: dict[str, str] = {
     "Japan": "ja",
 }  # fmt: skip
 LOCATIONS = list(MARKETS)
+# Other languages DataForSEO Labs accepts for a market (checked live 12 Dec 2026; Germany and Spain take
+# only their own language). The default above comes first.
+OTHER_LANGUAGES: dict[str, list[str]] = {
+    "Canada": ["fr"], "Switzerland": ["fr", "it"], "India": ["hi"], "United Arab Emirates": ["ar"],
+}  # fmt: skip
+LANGUAGE_NAMES = {
+    "en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian", "nl": "Dutch",
+    "pt": "Portuguese", "pl": "Polish", "sv": "Swedish", "ja": "Japanese", "hi": "Hindi", "ar": "Arabic",
+}  # fmt: skip
+
+
+def languages(market: str) -> list[str]:
+    """Search languages a market can be checked in, its default first."""
+    first = MARKETS.get(market, "en")
+    return [first] + [x for x in OTHER_LANGUAGES.get(market, []) if x != first]
+
+
+def clean_competitors(items: list[dict[str, Any]], own: str) -> list[dict[str, Any]]:
+    """Named competitor domains, cleaned, without the brand's own domain or duplicates."""
+    out: list[dict[str, Any]] = []
+    for c in items:
+        d = clean_domain(str(c.get("domain") or ""))
+        if "." not in d or d == own or any(x["domain"] == d for x in out):
+            continue
+        out.append({"name": str(c.get("name") or d).strip()[:100] or d, "domain": d})
+    return out[:MAX_COMPETITORS]
 
 
 def estimate(rows: int = 0) -> Decimal:

@@ -107,7 +107,7 @@ def clean_db() -> Iterator[None]:
     except psycopg.OperationalError:
         pytest.skip("Postgres not available")
     conn.execute("truncate users cascade")
-    conn.execute("truncate competitor_runs, competitor_settings cascade")
+    conn.execute("truncate competitor_runs, competitor_settings, competitor_markets cascade")
     yield
     conn.close()
 
@@ -159,6 +159,13 @@ class FakeClient:
         raise AssertionError(endpoint)
 
 
+def put_market(o: Any, brand: str, market: str, comps: list[dict[str, str]], words: list[str],
+               lang: str = "en") -> httpx.Response:  # fmt: skip
+    body = {"brand_id": brand, "market": market, "language_code": lang, "competitors": comps,
+            "topic_words": words}  # fmt: skip
+    return o.put("/api/v1/competitors/markets", headers=csrf(o), json=body)  # type: ignore[no-any-return]
+
+
 async def run(rid: str, client: FakeClient) -> dict[str, Any]:
     async with SessionLocal() as db:
         return await run_competitors(db, client, uuid.UUID(rid))
@@ -169,16 +176,22 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     o = login("owner@matrix.in")
     a = o.get(f"/api/v1/competitors?brand_id={et}").json()
     assert a["data_status"] == "unavailable" and a["snapshots"] == [] and a["can_manage"]
-    assert a["settings"]["location_name"] == "United States" and "esim" in a["settings"]["topic_words"]
-    s = {"brand_id": et, "monthly_budget_usd": "10", "weekly": True, "location_name": "United Kingdom",
-         "topic_words": ["eSIM", "roaming", "esim"], "competitors": [
-        {"name": "Airalo", "domain": "https://www.airalo.com/"}, {"name": "Holafly", "domain": "holafly.com"},
-        {"name": "Dup", "domain": "airalo.com"}, {"name": "Us", "domain": "etravelsim.com"}]}  # fmt: skip
+    assert a["settings"]["location_name"] == "United States"
+    ms = a["market_settings"]
+    assert ms["market"] == "United States" and not ms["saved"] and "esim" in ms["topic_words"]
+    assert [x["code"] for x in ms["languages"]] == ["en"]
+    s = {"brand_id": et, "monthly_budget_usd": "10", "weekly": True, "location_name": "United Kingdom"}
     r = o.put("/api/v1/competitors/settings", headers=csrf(o), json=s).json()
-    assert [c["domain"] for c in r["competitors"]] == ["airalo.com", "holafly.com"]
-    assert r["topic_words"] == ["esim", "roaming"]
+    assert r["markets"] == ["United Kingdom"]
     bad = s | {"location_name": "Atlantis"}
     assert o.put("/api/v1/competitors/settings", headers=csrf(o), json=bad).status_code == 422
+    uk_comps = [{"name": "Airalo", "domain": "https://www.airalo.com/"}, {"name": "Holafly", "domain": "holafly.com"},
+                {"name": "Dup", "domain": "airalo.com"}, {"name": "Us", "domain": "etravelsim.com"}]  # fmt: skip
+    r = put_market(o, et, "United Kingdom", uk_comps, ["eSIM", "roaming", "esim"]).json()
+    assert [c["domain"] for c in r["competitors"]] == ["airalo.com", "holafly.com"] and r["saved"]
+    assert r["topic_words"] == ["esim", "roaming"] and r["language_code"] == "en"
+    assert put_market(o, et, "United Kingdom", uk_comps, [], "de").status_code == 422  # not offered
+    assert put_market(o, et, "Atlantis", uk_comps, []).status_code == 422
 
     rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     assert queued == [("mos.worker.tasks.competitors_run", rid)]
@@ -207,14 +220,23 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     assert a["snapshots"][2]["keywords"] == 500 and a["snapshots"][2]["prev_keywords"] is None
     assert a["gap_new"] == 1 and [k["keyword"] for k in a["gap"] if k["is_new"]] == ["thailand esim"]
 
-    # Changing the market starts a fresh comparison.
+    # Changing the market starts a fresh comparison, with that market's own competitors and topic words.
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"location_name": "India"})
+    a = o.get(f"/api/v1/competitors?brand_id={et}").json()
+    assert a["market_settings"]["market"] == "India" and not a["market_settings"]["saved"]
+    assert [x["code"] for x in a["market_settings"]["languages"]] == ["en", "hi"]
+    put_market(o, et, "India", [{"name": "Airalo", "domain": "airalo.com"}], ["roaming"])
     rid3 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     c = FakeClient()
     c.labs = _any_location(c.labs)  # type: ignore[method-assign]
     assert (await run(rid3, c))["status"] == "done"
+    targets = {t.get("target") or t.get("target1") for _, t in c.calls}
+    assert targets == {"etravelsim.com", "airalo.com"}  # India's own list, not the UK's Holafly
+    assert all(t["filters"][4][2] == "roaming" for e, t in c.calls if e == "domain_intersection")
     a = o.get(f"/api/v1/competitors?brand_id={et}").json()
     assert a["location_name"] == "India" and a["previous_checked_at"] is None and len(a["history"]) == 1
+    uk_ms = o.get(f"/api/v1/competitors?brand_id={et}&location_name=United Kingdom").json()["market_settings"]
+    assert [c["domain"] for c in uk_ms["competitors"]] == ["airalo.com", "holafly.com"]
     # The UK checks are still there, under their own market.
     assert [(m["name"], m["tracked"]) for m in a["markets"]] == [("India", True), ("United Kingdom", False)]
     uk = o.get(f"/api/v1/competitors?brand_id={et}&location_name=United Kingdom").json()
@@ -240,18 +262,24 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     other = {"brand_id": et, "location_name": "Japan"}
     assert o.post("/api/v1/competitors/runs", headers=csrf(o), json=other).status_code == 422
 
-    # A non-English market is checked in its own language (DataForSEO rejects English for Germany).
-    o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"markets": ["Germany"]})
-    rid4 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
-    langs: list[str] = []
+    # A non-English market is checked in its own language (DataForSEO rejects English for Germany);
+    # Switzerland can be set to French.
+    o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"markets": ["Germany", "Switzerland"]})
+    assert put_market(o, et, "Switzerland", [], ["esim"], "fr").json()["language_code"] == "fr"
+    runs = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()
+    langs: dict[str, set[str]] = {}
 
-    async def de(endpoint: str, task: dict[str, Any]) -> dict[str, Any]:
-        langs.append(task["language_code"])
+    async def lang(endpoint: str, task: dict[str, Any]) -> dict[str, Any]:
+        langs.setdefault(task["location_name"], set()).add(task["language_code"])
         return {"items": []}
 
-    c = FakeClient()
-    c.labs = de  # type: ignore[method-assign]
-    assert (await run(rid4, c))["status"] == "done" and set(langs) == {"de"}
+    for x in runs:
+        c = FakeClient()
+        c.labs = lang  # type: ignore[method-assign]
+        assert (await run(x["id"], c))["status"] == "done"
+    assert langs == {"Germany": {"de"}, "Switzerland": {"fr"}}
+    ch = o.get(f"/api/v1/competitors?brand_id={et}&location_name=Switzerland").json()
+    assert ch["language_code"] == "fr" and ch["market_settings"]["competitors"] == []
 
 
 def _any_location(fn: Any) -> Any:
@@ -264,9 +292,9 @@ def _any_location(fn: Any) -> Any:
 async def test_stops_on_auth_and_budget(clean_db: None, queued: list[tuple[Any, ...]]) -> None:
     et = brand_ids()["etravelsim"]
     o = login("owner@matrix.in")
-    s = {"brand_id": et, "monthly_budget_usd": "10", "weekly": True, "location_name": "United Kingdom",
-         "topic_words": [], "competitors": [{"name": "Airalo", "domain": "airalo.com"}]}  # fmt: skip
+    s = {"brand_id": et, "monthly_budget_usd": "10", "weekly": True, "location_name": "United Kingdom"}
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s)
+    put_market(o, et, "United Kingdom", [{"name": "Airalo", "domain": "airalo.com"}], [])
     rid = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     c = FakeClient({"domain_rank_overview:etravelsim.com": DataForSEOAuthError("bad")})
     assert (await run(rid, c))["status"] == "stopped" and len(c.calls) == 1
@@ -312,11 +340,14 @@ def test_permissions_and_isolation(clean_db: None, queued: list[tuple[Any, ...]]
     assert v.post("/api/v1/competitors/runs", headers=csrf(v), json={"brand_id": et}).status_code == 403
     s = a["settings"] | {"brand_id": et}
     assert v.put("/api/v1/competitors/settings", headers=csrf(v), json=s).status_code == 403
+    assert put_market(v, et, "United States", [], []).status_code == 403
     m = login("mx@matrix.in")
     assert m.get(f"/api/v1/competitors?brand_id={et}").status_code == 404
     mx = m.get(f"/api/v1/competitors?brand_id={ids['matrix']}").json()
     assert mx["settings"]["location_name"] == "India"
-    assert [c["domain"] for c in mx["settings"]["competitors"]][:3] == [
+    assert m.put("/api/v1/competitors/markets", headers=csrf(m), json={"brand_id": et, "market": "India",
+                 "language_code": "en"}).status_code == 404  # fmt: skip
+    assert [c["domain"] for c in mx["market_settings"]["competitors"]][:3] == [
         "airalo.com",
         "holafly.com",
         "tsim.in",

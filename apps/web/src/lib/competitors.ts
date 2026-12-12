@@ -3,12 +3,19 @@
 import type { Competitor } from "@/lib/backlinks";
 
 export type CompetitorSettings = {
-  competitors: Competitor[];
   location_name: string;
   markets: string[];
-  topic_words: string[];
   monthly_budget_usd: string;
   weekly: boolean;
+};
+/** One market's own competitors, topic words and search language. */
+export type MarketSettings = {
+  market: string;
+  language_code: string;
+  languages: { code: string; name: string }[];
+  competitors: Competitor[];
+  topic_words: string[];
+  saved: boolean;
 };
 export type Snapshot = {
   name: string;
@@ -62,8 +69,10 @@ export type Competitors = {
   locations: string[];
   markets: Market[];
   market: string;
+  market_settings: MarketSettings;
   checked_at: string | null;
   location_name: string | null;
+  language_code: string | null;
   previous_checked_at: string | null;
   snapshots: Snapshot[];
   history: { checked_at: string; values: Record<string, number | null> }[];

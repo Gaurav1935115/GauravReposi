@@ -3,7 +3,8 @@
 - GET  /api/v1/competitors?brand_id       latest check: search footprints (brand + competitors) with the
                                           change since the previous check and history, suggested
                                           competitors, keyword gap, outranked keywords.
-- PUT  /api/v1/competitors/settings       competitors, market, topic words, monthly budget, weekly.
+- PUT  /api/v1/competitors/settings       brand-wide: markets checked, monthly budget, weekly.
+- PUT  /api/v1/competitors/markets        one market: its competitors, topic words and search language.
 - POST /api/v1/competitors/runs           run a check now.
 """
 
@@ -24,11 +25,20 @@ from mos.auth.deps import require_brand_permission
 from mos.auth.rbac import Principal
 from mos.auth.sessions import current_principal
 from mos.competitors import analysis as ca
-from mos.competitors.service import RUN_TIMEOUT, markets_of, month_spend, running, settings_for, start_run
+from mos.competitors.service import (
+    RUN_TIMEOUT,
+    market_settings,
+    markets_of,
+    month_spend,
+    running,
+    settings_for,
+    start_run,
+)
 from mos.db import get_session
 from mos.models import (
     Brand,
     CompetitorKeyword,
+    CompetitorMarket,
     CompetitorRun,
     CompetitorSettings,
     CompetitorSnapshot,
@@ -52,22 +62,40 @@ class Competitor(BaseModel):
 
 
 class SettingsOut(BaseModel):
-    competitors: list[Competitor]
     location_name: str  # the first market
     markets: list[str]
-    topic_words: list[str]
     monthly_budget_usd: Decimal
     weekly: bool
 
 
 class SettingsIn(BaseModel):
     brand_id: uuid.UUID
-    competitors: list[Competitor] = Field(default_factory=list, max_length=ca.MAX_COMPETITORS)
     markets: list[str] = Field(default_factory=list, max_length=ca.MAX_MARKETS)
     location_name: str | None = None  # older clients: a single market
-    topic_words: list[str] = Field(default_factory=list, max_length=ca.MAX_TOPIC_WORDS)
     monthly_budget_usd: Decimal = Field(ge=0, le=500)
     weekly: bool = True
+
+
+class Language(BaseModel):
+    code: str
+    name: str
+
+
+class MarketSettingsOut(BaseModel):
+    market: str
+    language_code: str
+    languages: list[Language]  # the ones DataForSEO accepts for this market, default first
+    competitors: list[Competitor]
+    topic_words: list[str]
+    saved: bool  # False: defaults, nothing saved for this market yet
+
+
+class MarketSettingsIn(BaseModel):
+    brand_id: uuid.UUID
+    market: str
+    language_code: str
+    competitors: list[Competitor] = Field(default_factory=list, max_length=ca.MAX_COMPETITORS)
+    topic_words: list[str] = Field(default_factory=list, max_length=ca.MAX_TOPIC_WORDS)
 
 
 class SnapshotOut(BaseModel):
@@ -143,8 +171,10 @@ class CompetitorsOut(BaseModel):
     locations: list[str]
     markets: list[MarketOut]
     market: str  # the market shown
+    market_settings: MarketSettingsOut
     checked_at: datetime | None
     location_name: str | None  # market of the latest check shown
+    language_code: str | None  # search language of the latest check shown
     previous_checked_at: datetime | None
     snapshots: list[SnapshotOut]
     history: list[HistoryPoint]
@@ -174,12 +204,21 @@ async def _brand(db: AsyncSession, principal: Principal, permission: str, brand_
 
 def _settings_out(s: CompetitorSettings) -> SettingsOut:
     return SettingsOut(
-        competitors=[Competitor(name=c["name"], domain=c["domain"]) for c in s.competitors or []],
         location_name=markets_of(s)[0],
         markets=markets_of(s),
-        topic_words=list(s.topic_words or []),
         monthly_budget_usd=Decimal(str(s.monthly_budget_usd)),
         weekly=bool(s.weekly),
+    )
+
+
+def _market_out(m: CompetitorMarket) -> MarketSettingsOut:
+    return MarketSettingsOut(
+        market=m.market,
+        language_code=m.language_code,
+        languages=[Language(code=x, name=ca.LANGUAGE_NAMES.get(x, x)) for x in ca.languages(m.market)],
+        competitors=[Competitor(name=c["name"], domain=c["domain"]) for c in m.competitors or []],
+        topic_words=list(m.topic_words or []),
+        saved=m.id is not None,
     )
 
 
@@ -373,8 +412,10 @@ async def competitors(
         locations=ca.LOCATIONS,
         markets=shown,
         market=market,
+        market_settings=_market_out(await market_settings(db, b, market)),
         checked_at=(last.finished_at or last.started_at) if last else None,
         location_name=last.location_name if last else None,
+        language_code=last.language_code if last else None,
         previous_checked_at=(prev.finished_at or prev.started_at) if prev else None,
         snapshots=snapshots,
         history=history,
@@ -394,8 +435,9 @@ async def competitors(
         note=(
             "From DataForSEO Labs' Google keyword database for the market shown, checked weekly. Visits "
             "and traffic value are DataForSEO's estimates from search volume and position, not the "
-            "competitors' own analytics; use them to compare and spot trends. Keyword lists keep only "
-            "keywords containing your topic words and drop branded ones (any tracked brand's name). "
+            "competitors' own analytics; use them to compare and spot trends. Each market has its own "
+            "competitors, topic words and search language. Keyword lists keep only keywords containing "
+            "the market's topic words and drop branded ones (any tracked brand's name). "
             f"Gap: a competitor is in Google's top {ca.TOP_POSITION} and you don't rank in the top 100. "
             "Nothing here contacts any site."
         ),
@@ -421,26 +463,18 @@ async def put_settings(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at least one market")
     s = await db.scalar(select(CompetitorSettings).where(CompetitorSettings.brand_id == b.id))
     if s is None:
-        s = CompetitorSettings(brand_id=b.id, language_code="en")
+        d = await settings_for(db, b)
+        s = CompetitorSettings(
+            brand_id=b.id, language_code="en", competitors=d.competitors, topic_words=d.topic_words
+        )
         db.add(s)
     before = {
-        "competitors": s.competitors,
         "markets": s.markets or [s.location_name],
-        "topic_words": s.topic_words,
         "budget": str(s.monthly_budget_usd),
         "weekly": s.weekly,
     }
-    own = ca.clean_domain(b.primary_domain)
-    comps: list[dict[str, Any]] = []
-    for c in body.competitors:
-        d = ca.clean_domain(c.domain)
-        if "." not in d or d == own or any(x["domain"] == d for x in comps):
-            continue
-        comps.append({"name": c.name.strip(), "domain": d})
-    s.competitors = comps
     s.markets = chosen
     s.location_name = chosen[0]
-    s.topic_words = ca.clean_words(body.topic_words)
     s.monthly_budget_usd = body.monthly_budget_usd
     s.weekly = body.weekly
     s.updated_by = principal.user_id
@@ -454,9 +488,7 @@ async def put_settings(
         brand_id=b.id,
         before=before,
         after={
-            "competitors": comps,
             "markets": chosen,
-            "topic_words": s.topic_words,
             "budget": str(s.monthly_budget_usd),
             "weekly": s.weekly,
         },
@@ -464,6 +496,58 @@ async def put_settings(
     )
     await db.commit()
     return _settings_out(s)
+
+
+@router.put("/markets", response_model=MarketSettingsOut)
+async def put_market(
+    body: MarketSettingsIn,
+    request: Request,
+    principal: Principal = Depends(current_principal),
+    db: AsyncSession = Depends(get_session),
+) -> MarketSettingsOut:
+    b = await _brand(db, principal, "integrations.manage", body.brand_id)
+    if body.market not in ca.LOCATIONS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown market: {body.market}")
+    if body.language_code not in ca.languages(body.market):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{body.market} can't be checked in that language"
+        )
+    m = await db.scalar(
+        select(CompetitorMarket).where(
+            CompetitorMarket.brand_id == b.id, CompetitorMarket.market == body.market
+        )
+    )
+    if m is None:
+        m = CompetitorMarket(brand_id=b.id, market=body.market)
+        db.add(m)
+        before: dict[str, Any] | None = None
+    else:
+        before = {"language": m.language_code, "competitors": m.competitors, "topic_words": m.topic_words}
+    m.language_code = body.language_code
+    m.competitors = ca.clean_competitors(
+        [c.model_dump() for c in body.competitors], ca.clean_domain(b.primary_domain)
+    )
+    m.topic_words = ca.clean_words(body.topic_words)
+    m.updated_by = principal.user_id
+    audit.record(
+        db,
+        actor_type="user",
+        actor_id=str(principal.user_id),
+        action="competitors.market_settings",
+        object_type="brand",
+        object_id=str(b.id),
+        brand_id=b.id,
+        before=before,
+        after={
+            "market": m.market,
+            "language": m.language_code,
+            "competitors": m.competitors,
+            "topic_words": m.topic_words,
+        },
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    await db.commit()
+    return _market_out(m)
 
 
 class RunIn(BaseModel):
