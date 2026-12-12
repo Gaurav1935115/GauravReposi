@@ -9,6 +9,7 @@ import { fmtWeb, webChange } from "@/lib/website";
 import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import { TONE, WebBreakdown } from "@/components/WebBreakdown";
 import { WebTrend } from "@/components/WebTrend";
+import { AiAnswers } from "@/components/AiAnswers";
 
 const VIEWS: [AiBreakdownKey, string][] = [
   ["engines", "AI assistant"], ["landing_pages", "Landing page"], ["countries", "Country"], ["devices", "Device"],
@@ -140,28 +141,34 @@ function TrafficTab() {
 type Tab = "traffic" | "answers";
 
 export default function AiVisibilityPage() {
-  const { me } = useSession();
+  const { me, brand } = useSession();
   const [tab, setTab] = useState<Tab>("traffic");
+  const [picked, setPicked] = useState("");
   if (!me) return null;
+  const visible = me.brands.filter((b) => b.permissions.includes("dashboard.view"));
+  const brandId = brand?.id ?? (picked || visible[0]?.id || "");
   return (
     <section className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold">AI Visibility</h1>
-        <p className="text-sm text-slate-500">How AI assistants send you customers, and (next) whether they mention and cite you when travellers ask about eSIMs.</p>
+        <p className="text-sm text-slate-500">How AI assistants send you customers, and whether they name and cite you when travellers ask them about eSIMs.</p>
       </div>
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200 text-sm">
+      <div role="tablist" className="flex flex-wrap items-end gap-1 border-b border-slate-200 text-sm">
         {([["traffic", "AI traffic"], ["answers", "AI answers"]] as [Tab, string][]).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`-mb-px border-b-2 px-3 py-1.5 ${tab === key ? "border-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
             {label}
           </button>
         ))}
+        {tab === "answers" && !brand && visible.length > 1 && (
+          <select value={brandId} onChange={(e) => setPicked(e.target.value)} aria-label="Brand" className="mb-1 ml-auto rounded border border-slate-300 px-2 py-1 text-sm">
+            {visible.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        )}
       </div>
-      {tab === "traffic" ? <TrafficTab /> : (
-        <p className="rounded border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
-          Prompt tracking is being built: a weekly check of what ChatGPT, Gemini and Perplexity answer to your customers&apos; questions, whether they name or cite you, and which competitors they recommend.
-        </p>
-      )}
+      {tab === "traffic" ? <TrafficTab />
+        : !brandId ? <p className="text-sm text-slate-500">You don&apos;t have access to any brand.</p>
+        : <AiAnswers key={brandId} brandId={brandId} />}
     </section>
   );
 }

@@ -105,6 +105,38 @@ class DataForSEOClient:
         result: dict[str, Any] = results[0]
         return result
 
+    async def llm_response(
+        self, *, platform: str, model: str, prompt: str, country: str | None, max_output_tokens: int = 2048
+    ) -> dict[str, Any]:
+        """One answer from an AI assistant's API (ChatGPT, Gemini, Perplexity, Claude) with web search on,
+        via DataForSEO's LLM Responses (live). Returns the task's first result: text sections, citations
+        (`annotations`), `search_results` and `money_spent`. These are API answers, which can differ from
+        what the consumer apps show a signed-in person."""
+        task: dict[str, Any] = {
+            "user_prompt": prompt[:500],
+            "model_name": model,
+            "max_output_tokens": max_output_tokens,
+        }
+        if platform == "perplexity":
+            if country:
+                task["web_search_country_iso_code"] = country
+        else:
+            task["web_search"] = True
+            if country and platform == "chat_gpt":
+                task["web_search_country_iso_code"] = country
+        data = await self._post(f"/ai_optimization/{platform}/llm_responses/live", [task])
+        tasks = data.get("tasks") or []
+        if not tasks:
+            raise DataForSEOError("DataForSEO returned no task")
+        t = tasks[0]
+        if int(t.get("status_code") or 0) != 20000:
+            raise DataForSEOError(f"DataForSEO task status {t.get('status_code')}: {t.get('status_message')}")
+        results = t.get("result") or []
+        if not results:
+            raise DataForSEOError("DataForSEO task returned no result")
+        result: dict[str, Any] = results[0]
+        return result
+
     async def user_data(self) -> dict[str, Any]:
         async with httpx.AsyncClient(
             base_url=API, auth=self._auth, transport=self._transport, timeout=30
