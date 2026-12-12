@@ -16,6 +16,7 @@ from mos.api.routes import (
     integrations,
     me,
     rankings,
+    search_console,
     system,
     webhooks,
 )
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     app.include_router(dashboard.router)
     app.include_router(actions.router)
     app.include_router(rankings.router)
+    app.include_router(search_console.router)
     logging.getLogger(__name__).info("api started env=%s", settings.env)
     return app
 

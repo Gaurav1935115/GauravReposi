@@ -31,3 +31,12 @@ models:
     columns:
       - name: brand_date_product_key
         data_tests: [unique, not_null]
+  - name: search_page_query_daily
+    description: Search Console query x page rows per brand x day (top rows only; anonymised queries excluded). Partitioned by date.
+    columns:
+      - name: brand_date_rank_key
+        data_tests: [unique, not_null]
+      - name: brand
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
