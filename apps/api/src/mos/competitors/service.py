@@ -67,12 +67,15 @@ async def settings_for(db: AsyncSession, brand: Brand) -> CompetitorSettings:
     return s or default_settings(brand)
 
 
-async def market_settings(db: AsyncSession, brand: Brand, market: str) -> CompetitorMarket:
-    """A market's own competitors, topic words and language. A market not saved yet starts with the
-    brand's default competitors and topic words in the market's default language (not stored)."""
+async def market_settings(db: AsyncSession, brand: Brand, key: str) -> CompetitorMarket:
+    """The competitors and topic words of one market in one language (key: analysis.target_key). An
+    entry not saved yet starts with the brand's default competitors and topic words (not stored)."""
+    market, language = ca.parse_target(key)
     m = await db.scalar(
         select(CompetitorMarket).where(
-            CompetitorMarket.brand_id == brand.id, CompetitorMarket.market == market
+            CompetitorMarket.brand_id == brand.id,
+            CompetitorMarket.market == market,
+            CompetitorMarket.language_code == language,
         )
     )
     if m is not None:
@@ -80,7 +83,7 @@ async def market_settings(db: AsyncSession, brand: Brand, market: str) -> Compet
     return CompetitorMarket(
         brand_id=brand.id,
         market=market,
-        language_code=ca.languages(market)[0],
+        language_code=language,
         competitors=[dict(c) for c in ca.DEFAULT_COMPETITORS.get(brand.slug, [])],
         topic_words=list(ca.DEFAULT_TOPIC_WORDS),
     )
@@ -105,24 +108,32 @@ def running(run: CompetitorRun | None, now: datetime) -> bool:
     return run is not None and run.status == "running" and now - run.started_at < RUN_TIMEOUT
 
 
-async def latest_run(db: AsyncSession, brand_id: uuid.UUID, market: str) -> CompetitorRun | None:
+def runs_of(key: str) -> Any:
+    """SQL condition: runs of one tracked entry (market + language)."""
+    market, language = ca.parse_target(key)
+    return (CompetitorRun.location_name == market) & (CompetitorRun.language_code == language)
+
+
+async def latest_run(db: AsyncSession, brand_id: uuid.UUID, key: str) -> CompetitorRun | None:
     return await db.scalar(
         select(CompetitorRun)
-        .where(CompetitorRun.brand_id == brand_id, CompetitorRun.location_name == market)
+        .where(CompetitorRun.brand_id == brand_id, runs_of(key))
         .order_by(CompetitorRun.started_at.desc())
         .limit(1)
     )
 
 
 async def start_run(
-    db: AsyncSession, brand: Brand, market: str, trigger: str, user: uuid.UUID | None, now: datetime
+    db: AsyncSession, brand: Brand, key: str, trigger: str, user: uuid.UUID | None, now: datetime
 ) -> CompetitorRun | None:
-    """A new run for one market, or None when one is already running for the brand in that market."""
-    if running(await latest_run(db, brand.id, market), now):
+    """A new run for one market and language, or None when one is already running for that entry."""
+    if running(await latest_run(db, brand.id, key), now):
         return None
+    market, language = ca.parse_target(key)
     run = CompetitorRun(
         brand_id=brand.id,
         location_name=market,
+        language_code=language,
         trigger=trigger,
         status="running",
         started_at=now,
@@ -166,11 +177,12 @@ async def run_competitors(db: AsyncSession, client: LabsClient, run_id: uuid.UUI
         return {"skipped": "brand not found"}
     cfg = await settings_for(db, brand)
     own = ca.clean_domain(brand.primary_domain)
-    run.location_name = run.location_name or markets_of(cfg)[0]
-    mk = await market_settings(db, brand, run.location_name)
+    if not run.location_name:
+        run.location_name, run.language_code = ca.parse_target(markets_of(cfg)[0])
+    if run.language_code not in ca.languages(run.location_name):
+        run.language_code = ca.languages(run.location_name)[0]
+    mk = await market_settings(db, brand, ca.target_key(run.location_name, run.language_code))
     comps = ca.clean_competitors(list(mk.competitors or []), own)
-    language = mk.language_code if mk.language_code in ca.languages(run.location_name) else None
-    run.language_code = language or ca.languages(run.location_name)[0]
     where = {"location_name": run.location_name, "language_code": run.language_code}
     run.planned = 1 + len(comps) + 1 + 2 * len(comps)
     await db.commit()

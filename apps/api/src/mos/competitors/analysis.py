@@ -63,6 +63,37 @@ def languages(market: str) -> list[str]:
     return [first] + [x for x in OTHER_LANGUAGES.get(market, []) if x != first]
 
 
+# A tracked entry is a market checked in one language. Its key is the market name for the market's default
+# language ("Switzerland") and "market|language" for another one ("Switzerland|fr"), so keys saved before
+# languages could be added still read as the default language.
+KEY_SEP = "|"
+
+
+def target_key(market: str, language: str) -> str:
+    return market if language == languages(market)[0] else f"{market}{KEY_SEP}{language}"
+
+
+def parse_target(key: str) -> tuple[str, str]:
+    """(market, language) of a tracked entry's key; the market's default language when none is given."""
+    market, _, language = key.partition(KEY_SEP)
+    return market, language or languages(market)[0]
+
+
+def valid_target(key: str) -> bool:
+    market, language = parse_target(key)
+    return market in MARKETS and language in languages(market)
+
+
+def target_label(key: str) -> str:
+    """ "Switzerland (French)" where a market can be checked in more than one language, else "Germany"."""
+    market, language = parse_target(key)
+    return f"{market} ({LANGUAGE_NAMES.get(language, language)})" if len(languages(market)) > 1 else market
+
+
+def all_targets() -> list[str]:
+    return [target_key(m, x) for m in MARKETS for x in languages(m)]
+
+
 def clean_competitors(items: list[dict[str, Any]], own: str) -> list[dict[str, Any]]:
     """Named competitor domains, cleaned, without the brand's own domain or duplicates."""
     out: list[dict[str, Any]] = []

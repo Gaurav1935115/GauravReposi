@@ -3,8 +3,12 @@
 - GET  /api/v1/competitors?brand_id       latest check: search footprints (brand + competitors) with the
                                           change since the previous check and history, suggested
                                           competitors, keyword gap, outranked keywords.
-- PUT  /api/v1/competitors/settings       brand-wide: markets checked, monthly budget, weekly.
-- PUT  /api/v1/competitors/markets        one market: its competitors, topic words and search language.
+- PUT  /api/v1/competitors/settings       brand-wide: markets checked (each in one or more languages),
+                                          monthly budget, weekly.
+- PUT  /api/v1/competitors/markets        one market in one language: its competitors and topic words.
+
+A tracked entry is a market in one search language, keyed "Germany" (default language) or
+"Switzerland|fr" (analysis.target_key); each has its own settings, checks and history.
 - POST /api/v1/competitors/runs           run a check now.
 """
 
@@ -31,6 +35,7 @@ from mos.competitors.service import (
     markets_of,
     month_spend,
     running,
+    runs_of,
     settings_for,
     start_run,
 )
@@ -76,18 +81,20 @@ class SettingsIn(BaseModel):
     weekly: bool = True
 
 
-class Language(BaseModel):
-    code: str
-    name: str
+class TargetOut(BaseModel):
+    key: str  # "Germany" or "Switzerland|fr"
+    label: str  # "Germany" or "Switzerland (French)"
 
 
 class MarketSettingsOut(BaseModel):
+    key: str
+    label: str
     market: str
     language_code: str
-    languages: list[Language]  # the ones DataForSEO accepts for this market, default first
+    language_name: str
     competitors: list[Competitor]
     topic_words: list[str]
-    saved: bool  # False: defaults, nothing saved for this market yet
+    saved: bool  # False: defaults, nothing saved for this market and language yet
 
 
 class MarketSettingsIn(BaseModel):
@@ -157,7 +164,8 @@ class RunOut(BaseModel):
 
 
 class MarketOut(BaseModel):
-    name: str
+    name: str  # the entry's key
+    label: str
     tracked: bool  # in the brand's settings (an untracked one only has older checks)
     checked_at: datetime | None
     running: bool
@@ -168,9 +176,9 @@ class CompetitorsOut(BaseModel):
     name: str
     domain: str
     settings: SettingsOut
-    locations: list[str]
+    locations: list[TargetOut]  # every market and language that can be added
     markets: list[MarketOut]
-    market: str  # the market shown
+    market: str  # key of the entry shown
     market_settings: MarketSettingsOut
     checked_at: datetime | None
     location_name: str | None  # market of the latest check shown
@@ -204,7 +212,7 @@ async def _brand(db: AsyncSession, principal: Principal, permission: str, brand_
 
 def _settings_out(s: CompetitorSettings) -> SettingsOut:
     return SettingsOut(
-        location_name=markets_of(s)[0],
+        location_name=ca.parse_target(markets_of(s)[0])[0],
         markets=markets_of(s),
         monthly_budget_usd=Decimal(str(s.monthly_budget_usd)),
         weekly=bool(s.weekly),
@@ -212,10 +220,13 @@ def _settings_out(s: CompetitorSettings) -> SettingsOut:
 
 
 def _market_out(m: CompetitorMarket) -> MarketSettingsOut:
+    key = ca.target_key(m.market, m.language_code)
     return MarketSettingsOut(
+        key=key,
+        label=ca.target_label(key),
         market=m.market,
         language_code=m.language_code,
-        languages=[Language(code=x, name=ca.LANGUAGE_NAMES.get(x, x)) for x in ca.languages(m.market)],
+        language_name=ca.LANGUAGE_NAMES.get(m.language_code, m.language_code),
         competitors=[Competitor(name=c["name"], domain=c["domain"]) for c in m.competitors or []],
         topic_words=list(m.topic_words or []),
         saved=m.id is not None,
@@ -301,6 +312,7 @@ async def competitors(
             await db.execute(
                 select(
                     CompetitorRun.location_name,
+                    CompetitorRun.language_code,
                     CompetitorRun.status,
                     CompetitorRun.started_at,
                     CompetitorRun.finished_at,
@@ -310,24 +322,30 @@ async def competitors(
             )
         ).all()
     )
-    markets: dict[str, MarketOut] = {
-        m: MarketOut(name=m, tracked=True, checked_at=None, running=False) for m in tracked
-    }
-    for loc, st, started, finished in seen:
-        if not loc:
+
+    def entry(key: str, tracked: bool) -> MarketOut:
+        return MarketOut(
+            name=key, label=ca.target_label(key), tracked=tracked, checked_at=None, running=False
+        )
+
+    markets: dict[str, MarketOut] = {m: entry(m, True) for m in tracked}
+    for loc, lang, st, started, finished in seen:
+        if not loc or loc not in ca.MARKETS:
             continue
-        mk = markets.setdefault(loc, MarketOut(name=loc, tracked=False, checked_at=None, running=False))
+        key = ca.target_key(loc, lang or ca.languages(loc)[0])
+        mk = markets.setdefault(key, entry(key, False))
         if st == "running" and now - started < RUN_TIMEOUT:
             mk.running = True
         if st in ("done", "stopped") and mk.checked_at is None:
             mk.checked_at = finished or started
     shown = [m for m in markets.values() if m.tracked or m.checked_at]
-    market = location_name if location_name in markets else tracked[0]
+    wanted = ca.target_key(*ca.parse_target(location_name)) if location_name else None
+    market = wanted if wanted in markets else tracked[0]
     runs = list(
         (
             await db.scalars(
                 select(CompetitorRun)
-                .where(CompetitorRun.brand_id == b.id, CompetitorRun.location_name == market)
+                .where(CompetitorRun.brand_id == b.id, runs_of(market))
                 .order_by(CompetitorRun.started_at.desc())
                 .limit(12)
             )
@@ -409,7 +427,7 @@ async def competitors(
         name=b.name,
         domain=ca.clean_domain(b.primary_domain),
         settings=_settings_out(cfg),
-        locations=ca.LOCATIONS,
+        locations=[TargetOut(key=k, label=ca.target_label(k)) for k in ca.all_targets()],
         markets=shown,
         market=market,
         market_settings=_market_out(await market_settings(db, b, market)),
@@ -435,9 +453,9 @@ async def competitors(
         note=(
             "From DataForSEO Labs' Google keyword database for the market shown, checked weekly. Visits "
             "and traffic value are DataForSEO's estimates from search volume and position, not the "
-            "competitors' own analytics; use them to compare and spot trends. Each market has its own "
-            "competitors, topic words and search language. Keyword lists keep only keywords containing "
-            "the market's topic words and drop branded ones (any tracked brand's name). "
+            "competitors' own analytics; use them to compare and spot trends. Each market (and each "
+            "language a market is checked in) has its own competitors and topic words. Keyword lists keep "
+            "only keywords containing its topic words and drop branded ones (any tracked brand's name). "
             f"Gap: a competitor is in Google's top {ca.TOP_POSITION} and you don't rank in the top 100. "
             "Nothing here contacts any site."
         ),
@@ -455,10 +473,11 @@ async def put_settings(
     wanted = body.markets or ([body.location_name] if body.location_name else [])
     chosen: list[str] = []
     for m in wanted:
-        if m not in ca.LOCATIONS:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown market: {m}")
-        if m not in chosen:
-            chosen.append(m)
+        if not ca.valid_target(m):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown market or language: {m}")
+        key = ca.target_key(*ca.parse_target(m))
+        if key not in chosen:
+            chosen.append(key)
     if not chosen:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at least one market")
     s = await db.scalar(select(CompetitorSettings).where(CompetitorSettings.brand_id == b.id))
@@ -474,7 +493,7 @@ async def put_settings(
         "weekly": s.weekly,
     }
     s.markets = chosen
-    s.location_name = chosen[0]
+    s.location_name = ca.parse_target(chosen[0])[0]
     s.monthly_budget_usd = body.monthly_budget_usd
     s.weekly = body.weekly
     s.updated_by = principal.user_id
@@ -514,16 +533,17 @@ async def put_market(
         )
     m = await db.scalar(
         select(CompetitorMarket).where(
-            CompetitorMarket.brand_id == b.id, CompetitorMarket.market == body.market
+            CompetitorMarket.brand_id == b.id,
+            CompetitorMarket.market == body.market,
+            CompetitorMarket.language_code == body.language_code,
         )
     )
     if m is None:
-        m = CompetitorMarket(brand_id=b.id, market=body.market)
+        m = CompetitorMarket(brand_id=b.id, market=body.market, language_code=body.language_code)
         db.add(m)
         before: dict[str, Any] | None = None
     else:
-        before = {"language": m.language_code, "competitors": m.competitors, "topic_words": m.topic_words}
-    m.language_code = body.language_code
+        before = {"competitors": m.competitors, "topic_words": m.topic_words}
     m.competitors = ca.clean_competitors(
         [c.model_dump() for c in body.competitors], ca.clean_domain(b.primary_domain)
     )
@@ -552,7 +572,7 @@ async def put_market(
 
 class RunIn(BaseModel):
     brand_id: uuid.UUID
-    location_name: str | None = None  # one market; all of the brand's markets when left out
+    location_name: str | None = None  # one entry's key; all of the brand's entries when left out
 
 
 @router.post("/runs", response_model=list[RunOut], status_code=status.HTTP_202_ACCEPTED)
@@ -566,9 +586,10 @@ async def run_now(
     now = datetime.now(UTC)
     cfg = await settings_for(db, b)
     tracked = markets_of(cfg)
-    if body.location_name and body.location_name not in tracked:
+    one = ca.target_key(*ca.parse_target(body.location_name)) if body.location_name else None
+    if one and one not in tracked:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Add this market in Settings first")
-    targets = [body.location_name] if body.location_name else tracked
+    targets = [one] if one else tracked
     if await month_spend(db, b.id, now) + ca.estimate(1) > Decimal(str(cfg.monthly_budget_usd)):
         raise HTTPException(status.HTTP_409_CONFLICT, "This month's competitor budget is used up")
     started: list[CompetitorRun] = []

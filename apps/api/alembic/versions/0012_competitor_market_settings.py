@@ -37,7 +37,7 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['brand_id'], ['brands.id'], name=op.f('fk_competitor_markets_brand_id_brands')),
     sa.ForeignKeyConstraint(['updated_by'], ['users.id'], name=op.f('fk_competitor_markets_updated_by_users')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_competitor_markets')),
-    sa.UniqueConstraint('brand_id', 'market', name='uq_competitor_markets_brand_market')
+    sa.UniqueConstraint('brand_id', 'market', 'language_code', name='uq_competitor_markets_brand_market_lang')
     )
     op.create_index(op.f('ix_competitor_markets_brand_id'), 'competitor_markets', ['brand_id'], unique=False)
     op.add_column('competitor_runs', sa.Column('language_code', sa.String(length=8), nullable=True))

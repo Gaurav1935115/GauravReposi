@@ -30,7 +30,8 @@ class CompetitorSettings(IdMixin, TimestampMixin, Base):
     brand_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("brands.id"), unique=True)
     competitors: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # legacy fallback
     location_name: Mapped[str] = mapped_column(String(80), default="United States")  # = markets[0]
-    markets: Mapped[list[str]] = mapped_column(JSONB, default=list)  # Google markets checked, in order
+    # Entries checked, in order: "Germany" (default language) or "Switzerland|fr" (analysis.target_key).
+    markets: Mapped[list[str]] = mapped_column(JSONB, default=list)
     language_code: Mapped[str] = mapped_column(String(8), default="en")  # legacy
     topic_words: Mapped[list[str]] = mapped_column(JSONB, default=list)  # legacy fallback
     monthly_budget_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal(10))
@@ -39,13 +40,18 @@ class CompetitorSettings(IdMixin, TimestampMixin, Base):
 
 
 class CompetitorMarket(IdMixin, TimestampMixin, Base):
-    """One market's settings for a brand: its own competitors, topic words and search language.
+    """Settings for one market in one search language (a brand can check a market in several languages):
+    its own competitors and topic words.
 
-    Kept when a market is removed from the brand's list, so adding it back restores them.
+    Kept when the entry is removed from the brand's list, so adding it back restores them.
     """
 
     __tablename__ = "competitor_markets"
-    __table_args__ = (UniqueConstraint("brand_id", "market", name="uq_competitor_markets_brand_market"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "brand_id", "market", "language_code", name="uq_competitor_markets_brand_market_lang"
+        ),
+    )
     brand_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("brands.id"), index=True)
     market: Mapped[str] = mapped_column(String(80))
     language_code: Mapped[str] = mapped_column(String(8))

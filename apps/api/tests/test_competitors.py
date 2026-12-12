@@ -59,6 +59,16 @@ def test_footprint_suggestions_and_words() -> None:
     assert ca.topic_regex([]) is None
     assert ca.brand_regex([("Maya Mobile", "maya.net")]) == r"maya|maya\ mobile|mayamobile"
     assert ca.estimate(300) == Decimal("0.04")
+    assert (
+        ca.target_key("Switzerland", "de") == "Switzerland" and ca.target_key("Canada", "fr") == "Canada|fr"
+    )
+    assert ca.parse_target("Canada|fr") == ("Canada", "fr") and ca.parse_target("Germany") == (
+        "Germany",
+        "de",
+    )
+    assert ca.valid_target("India|hi") and not ca.valid_target("Spain|en") and not ca.valid_target("Atlantis")
+    assert ca.target_label("Canada") == "Canada (English)" and ca.target_label("Japan") == "Japan"
+    assert len(ca.all_targets()) == len(ca.MARKETS) + 5
 
 
 def test_branded_and_merge() -> None:
@@ -179,7 +189,7 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     assert a["settings"]["location_name"] == "United States"
     ms = a["market_settings"]
     assert ms["market"] == "United States" and not ms["saved"] and "esim" in ms["topic_words"]
-    assert [x["code"] for x in ms["languages"]] == ["en"]
+    assert ms["key"] == ms["label"] == "United States" and ms["language_code"] == "en"
     s = {"brand_id": et, "monthly_budget_usd": "10", "weekly": True, "location_name": "United Kingdom"}
     r = o.put("/api/v1/competitors/settings", headers=csrf(o), json=s).json()
     assert r["markets"] == ["United Kingdom"]
@@ -224,7 +234,8 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"location_name": "India"})
     a = o.get(f"/api/v1/competitors?brand_id={et}").json()
     assert a["market_settings"]["market"] == "India" and not a["market_settings"]["saved"]
-    assert [x["code"] for x in a["market_settings"]["languages"]] == ["en", "hi"]
+    assert a["market_settings"]["label"] == "India (English)"
+    assert {"key": "India|hi", "label": "India (Hindi)"} in a["locations"]
     put_market(o, et, "India", [{"name": "Airalo", "domain": "airalo.com"}], ["roaming"])
     rid3 = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()[0]["id"]
     c = FakeClient()
@@ -262,24 +273,39 @@ async def test_check_and_api(clean_db: None, queued: list[tuple[Any, ...]]) -> N
     other = {"brand_id": et, "location_name": "Japan"}
     assert o.post("/api/v1/competitors/runs", headers=csrf(o), json=other).status_code == 422
 
-    # A non-English market is checked in its own language (DataForSEO rejects English for Germany);
-    # Switzerland can be set to French.
-    o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | {"markets": ["Germany", "Switzerland"]})
-    assert put_market(o, et, "Switzerland", [], ["esim"], "fr").json()["language_code"] == "fr"
+    # A non-English market is checked in its own language (DataForSEO rejects English for Germany), and a
+    # market can be checked in several languages, each with its own settings and history.
+    ms = {"markets": ["Germany", "Switzerland|fr", "Switzerland|de"]}
+    r = o.put("/api/v1/competitors/settings", headers=csrf(o), json=s | ms).json()
+    assert r["markets"] == ["Germany", "Switzerland|fr", "Switzerland"]  # default language: plain name
+    bad = s | {"markets": ["Germany|fr"]}
+    assert o.put("/api/v1/competitors/settings", headers=csrf(o), json=bad).status_code == 422
+    assert put_market(o, et, "Switzerland", [], ["carte sim"], "fr").json()["key"] == "Switzerland|fr"
     runs = o.post("/api/v1/competitors/runs", headers=csrf(o), json={"brand_id": et}).json()
+    assert len(runs) == 3
     langs: dict[str, set[str]] = {}
 
     async def lang(endpoint: str, task: dict[str, Any]) -> dict[str, Any]:
         langs.setdefault(task["location_name"], set()).add(task["language_code"])
+        if endpoint == "domain_intersection" and task["language_code"] == "fr":
+            raise AssertionError("no competitors saved for Switzerland in French")
         return {"items": []}
 
     for x in runs:
         c = FakeClient()
         c.labs = lang  # type: ignore[method-assign]
         assert (await run(x["id"], c))["status"] == "done"
-    assert langs == {"Germany": {"de"}, "Switzerland": {"fr"}}
-    ch = o.get(f"/api/v1/competitors?brand_id={et}&location_name=Switzerland").json()
-    assert ch["language_code"] == "fr" and ch["market_settings"]["competitors"] == []
+    assert langs == {"Germany": {"de"}, "Switzerland": {"fr", "de"}}
+    a = o.get(f"/api/v1/competitors?brand_id={et}&location_name=Switzerland|fr").json()
+    assert a["market"] == "Switzerland|fr" and a["language_code"] == "fr" and len(a["history"]) == 1
+    assert a["market_settings"]["competitors"] == [] and a["market_settings"]["topic_words"] == ["carte sim"]
+    labels = [(m["name"], m["label"]) for m in a["markets"]][:3]
+    assert labels == [("Germany", "Germany"), ("Switzerland|fr", "Switzerland (French)"),
+                      ("Switzerland", "Switzerland (German)")]  # fmt: skip
+    de = o.get(f"/api/v1/competitors?brand_id={et}&location_name=Switzerland").json()
+    assert de["language_code"] == "de" and de["market_settings"]["competitors"] and len(de["history"]) == 1
+    one = {"brand_id": et, "location_name": "Switzerland|it"}
+    assert o.post("/api/v1/competitors/runs", headers=csrf(o), json=one).status_code == 422
 
 
 def _any_location(fn: Any) -> Any:

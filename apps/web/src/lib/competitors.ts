@@ -8,11 +8,13 @@ export type CompetitorSettings = {
   monthly_budget_usd: string;
   weekly: boolean;
 };
-/** One market's own competitors, topic words and search language. */
+/** One market in one search language: its own competitors and topic words. */
 export type MarketSettings = {
+  key: string;
+  label: string;
   market: string;
   language_code: string;
-  languages: { code: string; name: string }[];
+  language_name: string;
   competitors: Competitor[];
   topic_words: string[];
   saved: boolean;
@@ -34,7 +36,7 @@ export type Snapshot = {
   prev_etv: number | null;
   prev_top10: number | null;
 };
-export type Market = { name: string; tracked: boolean; checked_at: string | null; running: boolean };
+export type Market = { name: string; label: string; tracked: boolean; checked_at: string | null; running: boolean };
 export type Suggestion = { domain: string; shared_keywords: number; avg_position: number | null; keywords: number; etv: number };
 export type KeywordRow = {
   keyword: string;
@@ -66,7 +68,7 @@ export type Competitors = {
   name: string;
   domain: string;
   settings: CompetitorSettings;
-  locations: string[];
+  locations: { key: string; label: string }[];
   markets: Market[];
   market: string;
   market_settings: MarketSettings;
