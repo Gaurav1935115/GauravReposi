@@ -1,7 +1,8 @@
 """Competitor Intelligence: per-brand settings, weekly checks, and what each check found.
 
 Data comes from DataForSEO Labs (Google, live): each check stores the search footprint of the brand and
-each tracked competitor, suggested competitors (domains sharing the most keywords), and two keyword
+each tracked competitor in one market (one run per market), suggested competitors (domains sharing
+the most keywords), and two keyword
 lists: the gap (competitor on page one, brand not ranking) and keywords where a competitor outranks the
 brand. A few thousand rows per brand per week, so Postgres; every row carries brand_id and run_id.
 """
@@ -22,7 +23,8 @@ class CompetitorSettings(IdMixin, TimestampMixin, Base):
     __tablename__ = "competitor_settings"
     brand_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("brands.id"), unique=True)
     competitors: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # [{name, domain}]
-    location_name: Mapped[str] = mapped_column(String(80), default="United States")
+    location_name: Mapped[str] = mapped_column(String(80), default="United States")  # = markets[0]
+    markets: Mapped[list[str]] = mapped_column(JSONB, default=list)  # Google markets checked, in order
     language_code: Mapped[str] = mapped_column(String(8), default="en")
     topic_words: Mapped[list[str]] = mapped_column(JSONB, default=list)
     monthly_budget_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal(10))

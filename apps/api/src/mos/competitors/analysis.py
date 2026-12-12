@@ -28,16 +28,24 @@ KEYWORDS_LIMIT = 300  # per competitor, per list (gap, outranked)
 MAX_COMPETITORS = 8
 TOP_POSITION = 10  # a gap keyword counts when the competitor is on page one
 MAX_TOPIC_WORDS = 30
+MAX_MARKETS = 10
 
 DEFAULT_TOPIC_WORDS = [
     "esim", "e-sim", "e sim", "sim card", "sim", "roaming", "data plan", "mobile data", "internet",
     "wifi", "hotspot", "travel data", "prepaid",
 ]  # fmt: skip
 DEFAULT_LOCATION = {"etravelsim": "United States", "matrix": "India"}
-LOCATIONS = [
-    "United States", "India", "United Kingdom", "Canada", "Australia", "Germany", "France", "Spain",
-    "Italy", "Netherlands", "Singapore", "United Arab Emirates", "Japan",
-]  # fmt: skip
+# Google markets and the search language DataForSEO Labs uses for each (Labs rejects a language the
+# market doesn't support, e.g. English for Germany). Non-English markets get native-language keywords.
+MARKETS: dict[str, str] = {
+    "United States": "en", "United Kingdom": "en", "India": "en", "Canada": "en", "Australia": "en",
+    "Ireland": "en", "New Zealand": "en", "Singapore": "en", "United Arab Emirates": "en",
+    "Hong Kong": "en", "Malaysia": "en", "Philippines": "en", "South Africa": "en",
+    "Germany": "de", "Austria": "de", "Switzerland": "de", "France": "fr", "Spain": "es", "Mexico": "es",
+    "Italy": "it", "Netherlands": "nl", "Portugal": "pt", "Brazil": "pt", "Poland": "pl", "Sweden": "sv",
+    "Japan": "ja",
+}  # fmt: skip
+LOCATIONS = list(MARKETS)
 
 
 def estimate(rows: int = 0) -> Decimal:

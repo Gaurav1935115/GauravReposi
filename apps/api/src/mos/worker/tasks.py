@@ -359,7 +359,7 @@ def competitors_weekly() -> dict[str, Any]:
 async def _competitors_weekly() -> dict[str, Any]:
     from sqlalchemy import select
 
-    from mos.competitors.service import settings_for, start_run
+    from mos.competitors.service import markets_of, settings_for, start_run
     from mos.db import SessionLocal
     from mos.models import Brand, IntegrationConnection
 
@@ -372,11 +372,13 @@ async def _competitors_weekly() -> dict[str, Any]:
         ):
             return {"started": [], "skipped": "DataForSEO not connected"}
         for b in (await db.scalars(select(Brand).where(Brand.active))).all():
-            if not (await settings_for(db, b)).weekly:
+            cfg = await settings_for(db, b)
+            if not cfg.weekly:
                 continue
-            run = await start_run(db, b, "schedule", None, datetime.now(UTC))
-            if run is not None:
-                await db.commit()
-                app.send_task("mos.worker.tasks.competitors_run", args=[str(run.id)])
-                started.append(b.slug)
+            for market in markets_of(cfg):
+                run = await start_run(db, b, market, "schedule", None, datetime.now(UTC))
+                if run is not None:
+                    await db.commit()
+                    app.send_task("mos.worker.tasks.competitors_run", args=[str(run.id)])
+                    started.append(f"{b.slug}:{market}")
     return {"started": started}

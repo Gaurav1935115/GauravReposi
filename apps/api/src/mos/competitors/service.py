@@ -47,10 +47,12 @@ class Stop(Exception):
 
 
 def default_settings(brand: Brand) -> CompetitorSettings:
+    market = ca.DEFAULT_LOCATION.get(brand.slug, "United States")
     return CompetitorSettings(
         brand_id=brand.id,
         competitors=[dict(c) for c in ca.DEFAULT_COMPETITORS.get(brand.slug, [])],
-        location_name=ca.DEFAULT_LOCATION.get(brand.slug, "United States"),
+        location_name=market,
+        markets=[market],
         language_code="en",
         topic_words=list(ca.DEFAULT_TOPIC_WORDS),
         monthly_budget_usd=Decimal(10),
@@ -61,6 +63,11 @@ def default_settings(brand: Brand) -> CompetitorSettings:
 async def settings_for(db: AsyncSession, brand: Brand) -> CompetitorSettings:
     s = await db.scalar(select(CompetitorSettings).where(CompetitorSettings.brand_id == brand.id))
     return s or default_settings(brand)
+
+
+def markets_of(cfg: CompetitorSettings) -> list[str]:
+    """The markets a brand checks (settings saved before markets existed hold only `location_name`)."""
+    return list(cfg.markets or []) or [cfg.location_name]
 
 
 async def month_spend(db: AsyncSession, brand_id: uuid.UUID, now: datetime) -> Decimal:
@@ -77,22 +84,29 @@ def running(run: CompetitorRun | None, now: datetime) -> bool:
     return run is not None and run.status == "running" and now - run.started_at < RUN_TIMEOUT
 
 
-async def latest_run(db: AsyncSession, brand_id: uuid.UUID) -> CompetitorRun | None:
+async def latest_run(db: AsyncSession, brand_id: uuid.UUID, market: str) -> CompetitorRun | None:
     return await db.scalar(
         select(CompetitorRun)
-        .where(CompetitorRun.brand_id == brand_id)
+        .where(CompetitorRun.brand_id == brand_id, CompetitorRun.location_name == market)
         .order_by(CompetitorRun.started_at.desc())
         .limit(1)
     )
 
 
 async def start_run(
-    db: AsyncSession, brand: Brand, trigger: str, user: uuid.UUID | None, now: datetime
+    db: AsyncSession, brand: Brand, market: str, trigger: str, user: uuid.UUID | None, now: datetime
 ) -> CompetitorRun | None:
-    """A new run, or None when one is already running for the brand."""
-    if running(await latest_run(db, brand.id), now):
+    """A new run for one market, or None when one is already running for the brand in that market."""
+    if running(await latest_run(db, brand.id, market), now):
         return None
-    run = CompetitorRun(brand_id=brand.id, trigger=trigger, status="running", started_at=now, started_by=user)
+    run = CompetitorRun(
+        brand_id=brand.id,
+        location_name=market,
+        trigger=trigger,
+        status="running",
+        started_at=now,
+        started_by=user,
+    )
     db.add(run)
     await db.flush()
     return run
@@ -136,8 +150,9 @@ async def run_competitors(db: AsyncSession, client: LabsClient, run_id: uuid.UUI
         for c in (cfg.competitors or [])
         if c.get("domain")
     ][: ca.MAX_COMPETITORS]
-    where = {"location_name": cfg.location_name, "language_code": cfg.language_code}
-    run.location_name = cfg.location_name
+    run.location_name = run.location_name or markets_of(cfg)[0]
+    language = ca.MARKETS.get(run.location_name, cfg.language_code)
+    where = {"location_name": run.location_name, "language_code": language}
     run.planned = 1 + len(comps) + 1 + 2 * len(comps)
     await db.commit()
     r = _Runner(db, client, run, Decimal(str(cfg.monthly_budget_usd)))

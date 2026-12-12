@@ -13,7 +13,7 @@ Earlier: **Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` o
 - 12 Dec: AI Visibility, part 1: AI referral traffic from GA4 (ChatGPT, Gemini, Perplexity and others).
 - 12 Dec: Backlink Intelligence v1 (weekly profiles vs competitors, new/lost linking sites, anchors, link gap; D19). Outreach CRM not built.
 - 12 Dec: all tables paged at 50 rows (export keeps every row).
-- 12 Dec: Competitor Intelligence v1 (search competitors via DataForSEO Labs: footprints, keyword gap, outranked keywords, weekly changes; D20). Price watch not built.
+- 12 Dec: Competitor Intelligence v1 (search competitors via DataForSEO Labs: footprints, keyword gap, outranked keywords, weekly changes; D20). Up to 10 markets per brand (26 available, each in its own language), switched with a Market dropdown. Price watch not built.
 - 12 Dec: icons before every sidebar menu item and sub-tab (lucide-react).
 - 12 Dec: AI Visibility, part 2: prompt tracking (AI answers tab, weekly + Run now via DataForSEO LLM Responses, per-brand monthly budget, D18).
 - 12 Dec: light/dark theme switcher, loading spinners on all data pages, SEO chart tooltip with previous period.

@@ -24,7 +24,7 @@ from mos.auth.deps import require_brand_permission
 from mos.auth.rbac import Principal
 from mos.auth.sessions import current_principal
 from mos.competitors import analysis as ca
-from mos.competitors.service import month_spend, running, settings_for, start_run
+from mos.competitors.service import RUN_TIMEOUT, markets_of, month_spend, running, settings_for, start_run
 from mos.db import get_session
 from mos.models import (
     Brand,
@@ -53,7 +53,8 @@ class Competitor(BaseModel):
 
 class SettingsOut(BaseModel):
     competitors: list[Competitor]
-    location_name: str
+    location_name: str  # the first market
+    markets: list[str]
     topic_words: list[str]
     monthly_budget_usd: Decimal
     weekly: bool
@@ -62,7 +63,8 @@ class SettingsOut(BaseModel):
 class SettingsIn(BaseModel):
     brand_id: uuid.UUID
     competitors: list[Competitor] = Field(default_factory=list, max_length=ca.MAX_COMPETITORS)
-    location_name: str
+    markets: list[str] = Field(default_factory=list, max_length=ca.MAX_MARKETS)
+    location_name: str | None = None  # older clients: a single market
     topic_words: list[str] = Field(default_factory=list, max_length=ca.MAX_TOPIC_WORDS)
     monthly_budget_usd: Decimal = Field(ge=0, le=500)
     weekly: bool = True
@@ -126,14 +128,23 @@ class RunOut(BaseModel):
     message: str | None
 
 
+class MarketOut(BaseModel):
+    name: str
+    tracked: bool  # in the brand's settings (an untracked one only has older checks)
+    checked_at: datetime | None
+    running: bool
+
+
 class CompetitorsOut(BaseModel):
     brand_id: str
     name: str
     domain: str
     settings: SettingsOut
     locations: list[str]
+    markets: list[MarketOut]
+    market: str  # the market shown
     checked_at: datetime | None
-    location_name: str | None  # market of the latest check
+    location_name: str | None  # market of the latest check shown
     previous_checked_at: datetime | None
     snapshots: list[SnapshotOut]
     history: list[HistoryPoint]
@@ -164,7 +175,8 @@ async def _brand(db: AsyncSession, principal: Principal, permission: str, brand_
 def _settings_out(s: CompetitorSettings) -> SettingsOut:
     return SettingsOut(
         competitors=[Competitor(name=c["name"], domain=c["domain"]) for c in s.competitors or []],
-        location_name=s.location_name,
+        location_name=markets_of(s)[0],
+        markets=markets_of(s),
         topic_words=list(s.topic_words or []),
         monthly_budget_usd=Decimal(str(s.monthly_budget_usd)),
         weekly=bool(s.weekly),
@@ -236,17 +248,47 @@ async def _keywords(
 @router.get("", response_model=CompetitorsOut)
 async def competitors(
     brand_id: uuid.UUID,
+    location_name: str | None = None,
     principal: Principal = Depends(current_principal),
     db: AsyncSession = Depends(get_session),
 ) -> CompetitorsOut:
     b = await _brand(db, principal, "dashboard.view", brand_id)
     cfg = await settings_for(db, b)
     now = datetime.now(UTC)
+    tracked = markets_of(cfg)
+    # Every market with a check (latest first per market), then tracked markets not checked yet.
+    seen = list(
+        (
+            await db.execute(
+                select(
+                    CompetitorRun.location_name,
+                    CompetitorRun.status,
+                    CompetitorRun.started_at,
+                    CompetitorRun.finished_at,
+                )  # fmt: skip
+                .where(CompetitorRun.brand_id == b.id)
+                .order_by(CompetitorRun.started_at.desc())
+            )
+        ).all()
+    )
+    markets: dict[str, MarketOut] = {
+        m: MarketOut(name=m, tracked=True, checked_at=None, running=False) for m in tracked
+    }
+    for loc, st, started, finished in seen:
+        if not loc:
+            continue
+        mk = markets.setdefault(loc, MarketOut(name=loc, tracked=False, checked_at=None, running=False))
+        if st == "running" and now - started < RUN_TIMEOUT:
+            mk.running = True
+        if st in ("done", "stopped") and mk.checked_at is None:
+            mk.checked_at = finished or started
+    shown = [m for m in markets.values() if m.tracked or m.checked_at]
+    market = location_name if location_name in markets else tracked[0]
     runs = list(
         (
             await db.scalars(
                 select(CompetitorRun)
-                .where(CompetitorRun.brand_id == b.id)
+                .where(CompetitorRun.brand_id == b.id, CompetitorRun.location_name == market)
                 .order_by(CompetitorRun.started_at.desc())
                 .limit(12)
             )
@@ -254,8 +296,7 @@ async def competitors(
     )
     done = [r for r in runs if r.status in ("done", "stopped")]
     last = done[0] if done else None
-    # Compare with the previous check in the same market only.
-    prev = next((r for r in done[1:] if last and r.location_name == last.location_name), None)
+    prev = done[1] if len(done) > 1 else None
     snapshots: list[SnapshotOut] = []
     history: list[HistoryPoint] = []
     suggestions: list[SuggestionOut] = []
@@ -263,7 +304,7 @@ async def competitors(
     behind: list[KeywordOut] = []
     gap_total = gap_new = behind_total = behind_new = 0
     if last is not None:
-        same = [r.id for r in done if r.location_name == last.location_name]
+        same = [r.id for r in done]
         snaps = list(
             (
                 await db.scalars(
@@ -330,6 +371,8 @@ async def competitors(
         domain=ca.clean_domain(b.primary_domain),
         settings=_settings_out(cfg),
         locations=ca.LOCATIONS,
+        markets=shown,
+        market=market,
         checked_at=(last.finished_at or last.started_at) if last else None,
         location_name=last.location_name if last else None,
         previous_checked_at=(prev.finished_at or prev.started_at) if prev else None,
@@ -367,15 +410,22 @@ async def put_settings(
     db: AsyncSession = Depends(get_session),
 ) -> SettingsOut:
     b = await _brand(db, principal, "integrations.manage", body.brand_id)
-    if body.location_name not in ca.LOCATIONS:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown market")
+    wanted = body.markets or ([body.location_name] if body.location_name else [])
+    chosen: list[str] = []
+    for m in wanted:
+        if m not in ca.LOCATIONS:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown market: {m}")
+        if m not in chosen:
+            chosen.append(m)
+    if not chosen:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at least one market")
     s = await db.scalar(select(CompetitorSettings).where(CompetitorSettings.brand_id == b.id))
     if s is None:
         s = CompetitorSettings(brand_id=b.id, language_code="en")
         db.add(s)
     before = {
         "competitors": s.competitors,
-        "location": s.location_name,
+        "markets": s.markets or [s.location_name],
         "topic_words": s.topic_words,
         "budget": str(s.monthly_budget_usd),
         "weekly": s.weekly,
@@ -388,7 +438,8 @@ async def put_settings(
             continue
         comps.append({"name": c.name.strip(), "domain": d})
     s.competitors = comps
-    s.location_name = body.location_name
+    s.markets = chosen
+    s.location_name = chosen[0]
     s.topic_words = ca.clean_words(body.topic_words)
     s.monthly_budget_usd = body.monthly_budget_usd
     s.weekly = body.weekly
@@ -404,7 +455,7 @@ async def put_settings(
         before=before,
         after={
             "competitors": comps,
-            "location": s.location_name,
+            "markets": chosen,
             "topic_words": s.topic_words,
             "budget": str(s.monthly_budget_usd),
             "weekly": s.weekly,
@@ -417,33 +468,45 @@ async def put_settings(
 
 class RunIn(BaseModel):
     brand_id: uuid.UUID
+    location_name: str | None = None  # one market; all of the brand's markets when left out
 
 
-@router.post("/runs", response_model=RunOut, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/runs", response_model=list[RunOut], status_code=status.HTTP_202_ACCEPTED)
 async def run_now(
     body: RunIn,
     request: Request,
     principal: Principal = Depends(current_principal),
     db: AsyncSession = Depends(get_session),
-) -> RunOut:
+) -> list[RunOut]:
     b = await _brand(db, principal, "integrations.manage", body.brand_id)
     now = datetime.now(UTC)
     cfg = await settings_for(db, b)
+    tracked = markets_of(cfg)
+    if body.location_name and body.location_name not in tracked:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Add this market in Settings first")
+    targets = [body.location_name] if body.location_name else tracked
     if await month_spend(db, b.id, now) + ca.estimate(1) > Decimal(str(cfg.monthly_budget_usd)):
         raise HTTPException(status.HTTP_409_CONFLICT, "This month's competitor budget is used up")
-    run = await start_run(db, b, "manual", principal.user_id, now)
-    if run is None:
+    started: list[CompetitorRun] = []
+    for market in targets:
+        run = await start_run(db, b, market, "manual", principal.user_id, now)
+        if run is None:
+            continue
+        started.append(run)
+        audit.record(
+            db,
+            actor_type="user",
+            actor_id=str(principal.user_id),
+            action="competitors.run_now",
+            object_type="competitor_run",
+            object_id=str(run.id),
+            brand_id=b.id,
+            after={"market": market},
+            request_id=request.headers.get("X-Request-ID"),
+        )
+    if not started:
         raise HTTPException(status.HTTP_409_CONFLICT, "A check is already running")
-    audit.record(
-        db,
-        actor_type="user",
-        actor_id=str(principal.user_id),
-        action="competitors.run_now",
-        object_type="competitor_run",
-        object_id=str(run.id),
-        brand_id=b.id,
-        request_id=request.headers.get("X-Request-ID"),
-    )
     await db.commit()
-    enqueue("mos.worker.tasks.competitors_run", str(run.id))
-    return _run_out(run, now)
+    for run in started:
+        enqueue("mos.worker.tasks.competitors_run", str(run.id))
+    return [_run_out(r, now) for r in started]
