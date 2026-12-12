@@ -111,6 +111,64 @@ _ADS_VALUE = """sum(if(date >= @start, conversions_value, 0)) as conversions_val
                   sum(if(date < @start, conversions_value, 0)) as prev_conversions_value"""
 ADS_SQL = {k: v.replace("$sums", _ADS_SUMS.strip()).replace("$value", _ADS_VALUE) for k, v in ADS_SQL.items()}
 ADS_VIEWS = tuple(ADS_SQL)
+_GA4_SUMS = """
+                  countif(date >= @start) as sessions,
+                  count(distinct if(date >= @start, user_pseudo_id, null)) as users,
+                  countif(date >= @start and new_user) as new_users,
+                  countif(date >= @start and engaged) as engaged_sessions,
+                  sum(if(date >= @start, engagement_seconds, 0)) as engagement_seconds,
+                  sum(if(date >= @start, page_views, 0)) as page_views,
+                  sum(if(date >= @start, transactions, 0)) as transactions,
+                  sum(if(date >= @start, revenue, 0)) as revenue,
+                  countif(date < @start) as prev_sessions,
+                  count(distinct if(date < @start, user_pseudo_id, null)) as prev_users,
+                  countif(date < @start and engaged) as prev_engaged_sessions,
+                  sum(if(date < @start, transactions, 0)) as prev_transactions,
+                  sum(if(date < @start, revenue, 0)) as prev_revenue"""
+# GA4 breakdowns: the dimension expression per view (fixed strings, never user input).
+GA4_DIMENSIONS: dict[str, str] = {
+    "totals": "'all'",
+    "channels": "channel_group",
+    "sources": "concat(source, ' / ', medium)",
+    "campaigns": "campaign",
+    "landing_pages": "landing_page",
+    "devices": "device",
+    "countries": "country",
+}
+_GA4_BREAKDOWN = """
+                select $dim as key, $sums, max(_fetched_at) as fetched_at
+                from $sessions
+                where brand = @brand and date between @prev_start and @end
+                group by key
+                having sessions > 0 or prev_sessions > 0
+                order by sessions desc, prev_sessions desc
+                limit 1000"""
+GA4_SQL: dict[str, str] = {
+    "daily": """
+                select date, count(*) as sessions, count(distinct user_pseudo_id) as users,
+                  countif(engaged) as engaged_sessions, sum(transactions) as transactions,
+                  sum(revenue) as revenue, max(_fetched_at) as fetched_at
+                from $sessions
+                where brand = @brand and date between @prev_start and @end group by date""",
+    "funnel": """
+                select countif(date >= @start) as sessions,
+                  countif(date >= @start and viewed_item) as viewed_item,
+                  countif(date >= @start and added_to_cart) as added_to_cart,
+                  countif(date >= @start and began_checkout) as began_checkout,
+                  countif(date >= @start and purchased) as purchased,
+                  countif(date < @start) as prev_sessions,
+                  countif(date < @start and viewed_item) as prev_viewed_item,
+                  countif(date < @start and added_to_cart) as prev_added_to_cart,
+                  countif(date < @start and began_checkout) as prev_began_checkout,
+                  countif(date < @start and purchased) as prev_purchased
+                from $sessions
+                where brand = @brand and date between @prev_start and @end""",
+    **{
+        k: _GA4_BREAKDOWN.replace("$dim", dim).replace("$sums", _GA4_SUMS.strip())
+        for k, dim in GA4_DIMENSIONS.items()
+    },
+}
+GA4_VIEWS = tuple(GA4_SQL)
 CACHE_SECONDS = 300  # marts rebuild hourly; 5 minutes keeps dashboards cheap without going stale
 
 
@@ -158,6 +216,14 @@ class MartReader(Protocol):
         each with the previous period [prev_start, start) alongside."""
         ...
 
+    def website(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        """GA4 rows for one view (see GA4_VIEWS): daily totals, the shopping funnel, or sessions,
+        users, engagement, transactions and revenue per channel, source / medium, campaign, landing
+        page, device or country, each with the previous period [prev_start, start) alongside."""
+        ...
+
 
 class EmptyMartReader:
     """No warehouse configured (dev/test): every KPI is unavailable, never invented."""
@@ -192,6 +258,11 @@ class EmptyMartReader:
     ) -> list[dict[str, Any]]:
         return []
 
+    def website(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return []
+
 
 class StaticMartReader:
     """Tests: serves the rows it was given, filtered like the real query."""
@@ -206,6 +277,7 @@ class StaticMartReader:
         breakdowns: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
         merchant: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
         ads: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+        web: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
     ) -> None:
         self.rows = rows
         self.queries = queries or {}
@@ -215,6 +287,7 @@ class StaticMartReader:
         self.breakdowns = breakdowns or {}
         self.merchant = merchant or {}
         self.ads = ads or {}
+        self.web = web or {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return [r for r in self.rows if r["brand"] in brands and start <= r["date"] <= end]
@@ -246,6 +319,11 @@ class StaticMartReader:
     ) -> list[dict[str, Any]]:
         return self.ads.get((brand, kind), [])
 
+    def website(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        return self.web.get((brand, kind), [])
+
 
 class BigQueryMartReader:  # pragma: no cover - exercised in staging against a real project
     def __init__(self, project: str, location: str) -> None:
@@ -270,6 +348,7 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
             "ad_groups": f"`{project}.mos_stg.stg_google_ads__ad_group_daily`",
             "keywords": f"`{project}.mos_stg.stg_google_ads__keyword_daily`",
         }
+        self.ga4_tables = {"sessions": f"`{project}.mos_stg.stg_ga4__sessions`"}
         self.products_table = f"`{project}.mos_marts.product_daily`"
         self.ranks_table = f"`{project}.mos_stg.stg_dataforseo__serp_rank_daily`"
         self._cache: dict[tuple[tuple[str, ...], date, date], tuple[float, list[dict[str, Any]]]] = {}
@@ -434,6 +513,13 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         if kind not in ADS_VIEWS:
             raise ValueError(f"unknown view {kind!r}")
         return self._view("ads", ADS_SQL[kind], self.ads_tables, brand, kind, start, end, prev_start)
+
+    def website(
+        self, brand: str, kind: str, start: date, end: date, prev_start: date
+    ) -> list[dict[str, Any]]:
+        if kind not in GA4_VIEWS:
+            raise ValueError(f"unknown view {kind!r}")
+        return self._view("ga4", GA4_SQL[kind], self.ga4_tables, brand, kind, start, end, prev_start)
 
     def _view(
         self,

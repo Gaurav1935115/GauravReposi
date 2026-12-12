@@ -50,6 +50,19 @@ models:
       - name: date
         data_tests: [not_null]
 
+  - name: stg_ga4__sessions
+    description: >
+      One row per GA4 session per day: channel, source / medium, campaign, landing page, device,
+      country, engagement, shopping-funnel flags, purchases and GA4-reported revenue in the brand's
+      base currency. Feeds the Website analytics page.
+    columns:
+      - name: brand
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
+      - name: session_key
+        data_tests: [not_null]
+
   - name: stg_fx__ecb_rates
     description: One ECB reference rate per date and currency (units per 1 EUR).
     columns:
