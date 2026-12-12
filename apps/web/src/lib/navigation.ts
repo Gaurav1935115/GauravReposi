@@ -17,7 +17,7 @@ export const NAV: NavItem[] = [
   { href: "/opportunities", label: "Opportunities", phase: 3 },
   { href: "/workflows", label: "Automation Workflows", phase: 5 },
   { href: "/reports", label: "Reports", phase: 1 },
-  { href: "/knowledge", label: "Knowledge Base", phase: 2 },
+  { href: "/knowledge", label: "Knowledge Base", phase: 1 }, // product facts and approved entries first; search for AI in Phase 2
   { href: "/integrations", label: "Integrations", phase: 1 },
   { href: "/agents", label: "Agent Management", phase: 5 },
   { href: "/admin", label: "Administration", phase: 1 },

@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (Knowledge Base v1)
+- Knowledge Base page with a Product facts tab: every Shopify plan with destination, data, validity, calls, eSIM/physical, recharge and price, read from product and variant titles (never guessed; unreadable titles are flagged so they can be fixed in Shopify). Search, filters, sortable columns, CSV export. New dbt view `stg_shopify__product_variants`; `GET /api/v1/knowledge/products`.
+- Brand entries (guidelines, policies, approved claims, glossary, competitors, learnings): draft → approve → archive/restore, version history, source links, search. Editing an approved entry needs re-approval. Every change audited. `GET/POST/PUT /api/v1/knowledge/entries`, `POST .../decision`, `GET .../versions`; migration 0006.
 ### Added (light / dark mode, loading indicators)
 - Light / dark / system theme switcher in the top bar, remembered per browser and applied before the page paints (no white flash). Dark mode re-points Tailwind's colour variables, so every page, table and chart follows; chart lines use theme colours instead of fixed hex.
 - Circular progress indicator while data loads on every data page (dashboard, Google Ads, Merchant Center, website, conversion, Search Console, rankings, Action Centre, integrations). Changing the period keeps the old figures dimmed with a "Loading the new period" spinner instead of leaving stale numbers looking current. Shared `useApi` hook.

@@ -130,6 +130,13 @@ models:
     columns:
       - name: order_id
         data_tests: [not_null]
+  - name: stg_shopify__product_variants
+    description: Variants of each Shopify product (newest fetched copy); source of Knowledge Base product facts.
+    columns:
+      - name: brand
+        data_tests: [not_null]
+      - name: variant_id
+        data_tests: [not_null]
   - name: stg_merchant_center__products
     description: Newest Merchant Center product snapshot per brand with a derived approval status.
     columns:

@@ -274,6 +274,19 @@ class MartReader(Protocol):
         daily totals, Shopify sales channels, GA4 channels, or daily Ads conversions."""
         ...
 
+    def catalog(self, brand: str) -> list[dict[str, Any]]:
+        """Shopify product variants (newest copy of each product) for the Knowledge Base."""
+        ...
+
+
+CATALOG_SQL = """
+select brand, product_id, product_title, handle, product_status, variant_id, variant_title, sku, price,
+  updated_at, fetched_at
+from $catalog
+where brand = @brand
+order by product_title, variant_title
+"""
+
 
 class EmptyMartReader:
     """No warehouse configured (dev/test): every KPI is unavailable, never invented."""
@@ -318,6 +331,9 @@ class EmptyMartReader:
     ) -> list[dict[str, Any]]:
         return []
 
+    def catalog(self, brand: str) -> list[dict[str, Any]]:
+        return []
+
 
 class StaticMartReader:
     """Tests: serves the rows it was given, filtered like the real query."""
@@ -334,6 +350,7 @@ class StaticMartReader:
         ads: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
         web: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
         recon: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+        catalog: dict[str, list[dict[str, Any]]] | None = None,
     ) -> None:
         self.rows = rows
         self.queries = queries or {}
@@ -345,6 +362,7 @@ class StaticMartReader:
         self.ads = ads or {}
         self.web = web or {}
         self.recon = recon or {}
+        self.catalogs = catalog or {}
 
     def brand_daily(self, brands: list[str], start: date, end: date) -> list[dict[str, Any]]:
         return [r for r in self.rows if r["brand"] in brands and start <= r["date"] <= end]
@@ -386,6 +404,9 @@ class StaticMartReader:
     ) -> list[dict[str, Any]]:
         return self.recon.get((brand, kind), [])
 
+    def catalog(self, brand: str) -> list[dict[str, Any]]:
+        return self.catalogs.get(brand, [])
+
 
 class BigQueryMartReader:  # pragma: no cover - exercised in staging against a real project
     def __init__(self, project: str, location: str) -> None:
@@ -416,6 +437,7 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
             "brand_daily": self.table,
         }
         self.products_table = f"`{project}.mos_marts.product_daily`"
+        self.catalog_table = f"`{project}.mos_stg.stg_shopify__product_variants`"
         self.ranks_table = f"`{project}.mos_stg.stg_dataforseo__serp_rank_daily`"
         self._cache: dict[tuple[tuple[str, ...], date, date], tuple[float, list[dict[str, Any]]]] = {}
         self._sc_cache: dict[tuple[Any, ...], tuple[float, list[dict[str, Any]]]] = {}
@@ -597,6 +619,23 @@ class BigQueryMartReader:  # pragma: no cover - exercised in staging against a r
         if kind not in RECON_VIEWS:
             raise ValueError(f"unknown view {kind!r}")
         return self._view("recon", RECON_SQL[kind], self.recon_tables, brand, kind, start, end, prev_start)
+
+    def catalog(self, brand: str) -> list[dict[str, Any]]:
+        key = ("catalog", brand)
+        hit = self._sc_cache.get(key)
+        if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+            return hit[1]
+        bq = self._bq
+        job = self.client.query(
+            CATALOG_SQL.replace("$catalog", self.catalog_table),
+            job_config=bq.QueryJobConfig(
+                query_parameters=[bq.ScalarQueryParameter("brand", "STRING", brand)],
+                maximum_bytes_billed=2_000_000_000,
+            ),
+        )
+        rows = [dict(r.items()) for r in job.result()]
+        self._sc_cache[key] = (time.monotonic(), rows)
+        return rows
 
     def _view(
         self,
