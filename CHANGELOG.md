@@ -2,6 +2,9 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Changed (Action Centre run feedback)
+- The line under Run now says what happened: counts, "No rule found anything to flag" when nothing qualified, whether AI explanations were written, off (no key) or failed and why (error class only), and the error class when a run fails.
+- An AI provider error (bad key, network, refusal) no longer fails the whole rules run; items are saved without an explanation. The Claude key is trimmed of stray whitespace.
 ### Fixed
 - Staging deploy failed after PR 37 because `mos-anthropic-api-key` had already been created by hand; Terraform now adopts the existing secret (import block) and never replaces it (replication ignored, prevent_destroy).
 ### Added (Claude for the AI gateway)

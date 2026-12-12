@@ -78,7 +78,7 @@ class AnthropicAdapter:
             "effort": self.effort,
             "format": {"type": "json_schema", "schema": strict_schema(dict(json_schema))},
         }
-        async with AsyncAnthropic(api_key=self._api_key(), max_retries=3) as client:
+        async with AsyncAnthropic(api_key=self._api_key().strip(), max_retries=3) as client:
             response = await client.beta.messages.create(
                 model=model,
                 max_tokens=self.max_tokens,

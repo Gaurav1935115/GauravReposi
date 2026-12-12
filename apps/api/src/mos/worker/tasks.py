@@ -91,12 +91,14 @@ async def _run_recommendations(trigger: str = "schedule") -> dict[str, Any]:
     if trigger == "schedule" and not await run_state.try_start(store, "schedule"):
         return {"skipped": "already running"}
     await run_state.mark(store, "running")
+    gateway = build_gateway()
     try:
         async with SessionLocal() as db:
-            result = await run(db, get_mart_reader(), gateway=build_gateway())
-    except Exception:
-        await run_state.mark(store, "failed")
+            result = await run(db, get_mart_reader(), gateway=gateway)
+    except Exception as e:
+        await run_state.mark(store, "failed", {"error": type(e).__name__})
         raise
+    result["ai"] = "on" if gateway is not None else "off"
     await run_state.mark(store, "done", result)
     return result
 

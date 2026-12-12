@@ -28,6 +28,10 @@ describe("run status line", () => {
     const done = { ...running, status: "done", finished_at: "2026-12-12T10:01:00Z", result: { created: 2, updated: 5, expired: 0 } } as const;
     expect(runActive(done)).toBe(false);
     expect(runText(done)).toMatch(/^Run now finished .*: 2 new, 5 refreshed, 0 expired\.$/);
-    expect(runText({ ...done, status: "failed" })).toContain("failed");
+    expect(runText({ ...done, status: "failed", result: { error: "OperationalError" } })).toContain("failed at");
+    expect(runText({ ...done, status: "failed", result: { error: "OperationalError" } })).toContain("(OperationalError)");
+    expect(runText({ ...done, result: { created: 0, updated: 0, expired: 0, ai: "off" } })).toMatch(/No rule found anything to flag\. AI explanations off: no Claude key found\.$/);
+    expect(runText({ ...done, result: { created: 1, updated: 2, ai: "on", explained: 1, ai_errors: 2, ai_error: "AuthenticationError" } }))
+      .toMatch(/AI explanations written: 1\. 2 failed \(AuthenticationError\)\.$/);
   });
 });

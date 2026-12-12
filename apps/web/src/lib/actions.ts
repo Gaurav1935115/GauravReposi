@@ -77,7 +77,10 @@ export type RunState = {
   trigger: string | null;
   started_at: string | null;
   finished_at: string | null;
-  result: { created?: number; updated?: number; expired?: number; skipped?: string } | null;
+  result: {
+    created?: number; updated?: number; expired?: number; skipped?: string;
+    ai?: "on" | "off"; explained?: number; ai_errors?: number; ai_error?: string; error?: string;
+  } | null;
 };
 
 export const runActive = (s: RunState | null) => s?.status === "queued" || s?.status === "running";
@@ -91,8 +94,18 @@ export function runText(s: RunState | null, now: Date = new Date()): string {
     const secs = s.started_at ? Math.max(0, Math.round((now.getTime() - new Date(s.started_at).getTime()) / 1000)) : 0;
     return `${s.status === "queued" ? "Starting" : "Running"}… (${secs}s)`;
   }
-  if (s.status === "failed") return `Last run failed at ${t(s.finished_at)}. Try again or check the worker logs.`;
   const r = s.result ?? {};
+  if (s.status === "failed") {
+    return `Last run failed at ${t(s.finished_at)}${r.error ? ` (${r.error})` : ""}. Try again or check the worker logs.`;
+  }
   const how = s.trigger === "manual" ? "Run now" : "Morning run";
-  return `${how} finished ${t(s.finished_at)}: ${r.created ?? 0} new, ${r.updated ?? 0} refreshed, ${r.expired ?? 0} expired.`;
+  const counts = `${r.created ?? 0} new, ${r.updated ?? 0} refreshed, ${r.expired ?? 0} expired`;
+  const nothing = (r.created ?? 0) + (r.updated ?? 0) === 0 ? " No rule found anything to flag." : "";
+  let ai = "";
+  if (r.ai === "off") ai = " AI explanations off: no Claude key found.";
+  else if (r.ai === "on") {
+    ai = ` AI explanations written: ${r.explained ?? 0}.`;
+    if (r.ai_errors) ai += ` ${r.ai_errors} failed (${r.ai_error ?? "error"}).`;
+  }
+  return `${how} finished ${t(s.finished_at)}: ${counts}.${nothing}${ai}`;
 }

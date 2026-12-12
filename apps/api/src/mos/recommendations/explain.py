@@ -61,9 +61,15 @@ async def explain(gateway: Gateway, c: Candidate) -> tuple[str, str] | None:
         )
     except (BudgetExceeded, OutputInvalid) as e:
         log.warning("explanation skipped for %s: %s", c.dedupe_key, type(e).__name__)
+        gateway.errors.append(type(e).__name__)
+        return None
+    except Exception as e:  # provider/network/auth errors must not stop the rules run
+        log.warning("explanation failed for %s: %s", c.dedupe_key, type(e).__name__)
+        gateway.errors.append(type(e).__name__)
         return None
     if not grounded(out.text, payload):
         log.warning("explanation rejected for %s: ungrounded number", c.dedupe_key)
+        gateway.errors.append("UngroundedNumber")
         return None
     model = gateway.ledger[-1].model if gateway.ledger else "unknown"
     return out.text, model
