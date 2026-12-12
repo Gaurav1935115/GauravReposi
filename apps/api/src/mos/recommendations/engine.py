@@ -90,6 +90,10 @@ async def run(
             elif existing.status == "open":
                 existing.title, existing.summary, existing.evidence = c.title, c.summary, c.evidence
                 existing.priority, existing.last_seen_at = c.priority, now
+                # Items created before AI was switched on (or whose explanation failed) get one now.
+                if existing.explanation is None and gateway is not None:
+                    if (written := await explain(gateway, c)) is not None:
+                        existing.explanation, existing.explanation_model = written
                 updated += 1
     expired = await db.execute(
         update(Recommendation)

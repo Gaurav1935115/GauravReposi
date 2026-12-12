@@ -71,19 +71,34 @@ async def _fx_refresh() -> dict[str, Any]:
 
 
 @app.task(name="mos.worker.tasks.run_recommendations")
-def run_recommendations() -> dict[str, Any]:
-    """Daily: evaluate the deterministic rules over the warehouse marts into the Action Centre."""
-    return asyncio.run(_run_recommendations())
+def run_recommendations(trigger: str = "schedule") -> dict[str, Any]:
+    """Evaluate the deterministic rules over the warehouse marts into the Action Centre.
+
+    Daily at 07:45 IST, or on demand from Action Centre ("Run now", trigger="manual").
+    """
+    return asyncio.run(_run_recommendations(trigger))
 
 
-async def _run_recommendations() -> dict[str, Any]:
+async def _run_recommendations(trigger: str = "schedule") -> dict[str, Any]:
     from mos.ai_gateway.factory import build_gateway
     from mos.db import SessionLocal
     from mos.metrics.warehouse import get_mart_reader
+    from mos.recommendations import run_state
     from mos.recommendations.engine import run
 
-    async with SessionLocal() as db:
-        return await run(db, get_mart_reader(), gateway=build_gateway())
+    store = run_state.redis_store()
+    # A scheduled run skips if a manual one is still going; a manual run was already marked by the API.
+    if trigger == "schedule" and not await run_state.try_start(store, "schedule"):
+        return {"skipped": "already running"}
+    await run_state.mark(store, "running")
+    try:
+        async with SessionLocal() as db:
+            result = await run(db, get_mart_reader(), gateway=build_gateway())
+    except Exception:
+        await run_state.mark(store, "failed")
+        raise
+    await run_state.mark(store, "done", result)
+    return result
 
 
 async def _sync(cid: uuid.UUID, kind: str, window: tuple[datetime, datetime] | None = None) -> dict[str, Any]:

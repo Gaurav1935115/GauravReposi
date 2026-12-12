@@ -17,3 +17,17 @@ describe("action centre helpers", () => {
     expect(t).toEqual([{ name: "search terms", columns: ["search_term", "cost", "clicks"], rows: [{ search_term: "a", cost: "1" }, { search_term: "b", clicks: 3 }] }]);
   });
 });
+
+describe("run status line", () => {
+  it("describes each state", async () => {
+    const { runText, runActive } = await import("./actions");
+    expect(runText(null)).toContain("07:45");
+    const running = { status: "running", trigger: "manual", started_at: "2026-12-12T10:00:00Z", finished_at: null, result: null } as const;
+    expect(runActive(running)).toBe(true);
+    expect(runText(running, new Date("2026-12-12T10:00:12Z"))).toBe("Running… (12s)");
+    const done = { ...running, status: "done", finished_at: "2026-12-12T10:01:00Z", result: { created: 2, updated: 5, expired: 0 } } as const;
+    expect(runActive(done)).toBe(false);
+    expect(runText(done)).toMatch(/^Run now finished .*: 2 new, 5 refreshed, 0 expired\.$/);
+    expect(runText({ ...done, status: "failed" })).toContain("failed");
+  });
+});

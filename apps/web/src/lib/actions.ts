@@ -71,3 +71,28 @@ export function evidenceRows(evidence: Record<string, unknown>): Array<[string, 
   walk(evidence, "");
   return rows;
 }
+
+export type RunState = {
+  status: "never" | "queued" | "running" | "done" | "failed";
+  trigger: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  result: { created?: number; updated?: number; expired?: number; skipped?: string } | null;
+};
+
+export const runActive = (s: RunState | null) => s?.status === "queued" || s?.status === "running";
+
+/** One line under the Run now button, in the viewer's local time. */
+export function runText(s: RunState | null, now: Date = new Date()): string {
+  if (!s || s.status === "never") return "Rules run every morning at 07:45 IST.";
+  const t = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
+  if (runActive(s)) {
+    const secs = s.started_at ? Math.max(0, Math.round((now.getTime() - new Date(s.started_at).getTime()) / 1000)) : 0;
+    return `${s.status === "queued" ? "Starting" : "Running"}… (${secs}s)`;
+  }
+  if (s.status === "failed") return `Last run failed at ${t(s.finished_at)}. Try again or check the worker logs.`;
+  const r = s.result ?? {};
+  const how = s.trigger === "manual" ? "Run now" : "Morning run";
+  return `${how} finished ${t(s.finished_at)}: ${r.created ?? 0} new, ${r.updated ?? 0} refreshed, ${r.expired ?? 0} expired.`;
+}

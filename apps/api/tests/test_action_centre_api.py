@@ -162,3 +162,65 @@ async def test_engine_stores_grounded_explanation_when_gateway_given() -> None:
         recs = (await db.scalars(select(Recommendation))).all()
     assert {r.explanation_model for r in recs} == {"fake-model"}
     assert all(r.explanation and r.explanation.startswith("The data") for r in recs)
+
+
+async def test_rerun_adds_explanations_to_items_created_without_ai() -> None:
+    from sqlalchemy import select
+
+    from mos.models import Recommendation
+    from tests.test_recommendation_explain import Fake, gw, reply
+
+    assert (await run_engine())["created"] == 2  # no gateway: no explanations
+    fake = Fake([reply("The data in this item shows a change worth checking before acting on it.")] * 2)
+    async with SessionLocal() as db:
+        out = await run(db, reader(), NOW, gateway=gw(fake))
+        assert out == {"created": 0, "updated": 2, "expired": 0}
+        recs = (await db.scalars(select(Recommendation))).all()
+    assert all(r.explanation for r in recs)
+
+
+class MemStore:
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+
+    async def get(self, key: str) -> str | None:
+        return self.data.get(key)
+
+    async def set(self, key: str, value: str, *, ex: int | None = None) -> None:
+        self.data[key] = value
+
+
+def test_run_now_queues_once_and_needs_approver(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mos.api.routes import actions as actions_routes
+
+    store = MemStore()
+    queued: list[tuple[str, tuple[Any, ...]]] = []
+    monkeypatch.setattr(actions_routes, "enqueue", lambda name, *a: queued.append((name, a)))
+    app.dependency_overrides[actions_routes.state_store] = lambda: store
+    try:
+        with TestClient(app) as o:
+            assert o.post("/api/v1/auth/dev-login", json={"email": "owner@matrix.in"}).status_code == 200
+            assert o.get("/api/v1/actions/run").json()["status"] == "never"
+            r = o.post("/api/v1/actions/run", headers=csrf(o))
+            assert r.status_code == 202 and r.json()["status"] == "queued"
+            assert queued == [("mos.worker.tasks.run_recommendations", ("manual",))]
+            assert o.post("/api/v1/actions/run", headers=csrf(o)).status_code == 409  # one at a time
+            assert o.get("/api/v1/actions/run").json()["trigger"] == "manual"
+
+            ids = brand_ids()
+            uid = o.post("/api/v1/admin/users", json={"email": "viewer@matrix.in"}, headers=csrf(o)).json()[
+                "id"
+            ]
+            o.put(
+                f"/api/v1/admin/users/{uid}/brands/{ids['matrix']}/roles",
+                json={"roles": ["viewer"]},
+                headers=csrf(o),
+            )
+        with TestClient(app) as v:
+            assert v.post("/api/v1/auth/dev-login", json={"email": "viewer@matrix.in"}).status_code == 200
+            assert v.post("/api/v1/actions/run", headers=csrf(v)).status_code == 403
+    finally:
+        app.dependency_overrides.pop(actions_routes.state_store, None)
+    with psycopg.connect(DB) as c:
+        n = c.execute("select count(*) from audit_log where action = 'recommendations.run'").fetchone()
+    assert n is not None and n[0] == 1

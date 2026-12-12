@@ -11,6 +11,9 @@ import {
   type Comment,
   type Recommendation,
   type StatusTab,
+  runActive,
+  runText,
+  type RunState,
 } from "@/lib/actions";
 import { useSession } from "@/lib/session";
 import { useSortable, type Column } from "@/components/SortableTable";
@@ -172,6 +175,36 @@ export default function ActionCentrePage() {
   const [recs, setRecs] = useState<Recommendation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [run, setRun] = useState<RunState | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [, setTick] = useState(0);
+  const canRun = (me?.brands ?? []).some((b) => b.permissions.includes("actions.approve.standard"));
+
+  // Poll while a run is going; reload the list when it finishes.
+  useEffect(() => {
+    if (!me) return;
+    let cancelled = false;
+    let wasActive = false;
+    const poll = () =>
+      api<RunState>("/api/v1/actions/run").then((s) => {
+        if (cancelled) return;
+        setRun(s);
+        if (wasActive && !runActive(s)) setReloadKey((k) => k + 1);
+        wasActive = runActive(s);
+      }, () => undefined);
+    void poll();
+    const id = setInterval(() => { setTick((t) => t + 1); if (wasActive) void poll(); }, 2000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [me, run?.started_at]);
+
+  const runNow = async () => {
+    setRunError(null);
+    try {
+      setRun(await api<RunState>("/api/v1/actions/run", { method: "POST" }));
+    } catch (e) {
+      setRunError(e instanceof ApiError ? e.message : "Could not start the run");
+    }
+  };
 
   useEffect(() => {
     if (!me) return;
@@ -189,12 +222,24 @@ export default function ActionCentrePage() {
 
   return (
     <section className="space-y-4">
+      <div className="flex items-start justify-between gap-4">
       <div>
         <h1 className="text-2xl font-semibold">Action Centre</h1>
         <p className="text-sm text-slate-500">
           Recommendations from fixed rules over your warehouse data, each with the numbers behind it. Approving records the
           decision; nothing is changed in an ad account or store from here.
         </p>
+      </div>
+      <div className="shrink-0 text-right">
+        {canRun && (
+          <button type="button" onClick={() => void runNow()} disabled={runActive(run)}
+            className="inline-flex items-center gap-2 rounded bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60">
+            {runActive(run) && <span aria-hidden className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />}
+            {runActive(run) ? "Running…" : "Run now"}
+          </button>
+        )}
+        <p className="mt-1 text-xs text-slate-500" aria-live="polite">{runError ?? runText(run)}</p>
+      </div>
       </div>
       <div className="flex gap-1 text-sm">
         {STATUS_TABS.map((t) => (

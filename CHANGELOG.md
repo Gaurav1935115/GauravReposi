@@ -3,6 +3,7 @@ All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
 ### Added (Claude for the AI gateway)
+- Action Centre **Run now** button (people who can approve): runs the rules immediately instead of waiting for 07:45 IST, one run at a time, with a live status line and the list reloading when it finishes. Re-runs also add an AI explanation to open items that don't have one yet. `POST/GET /api/v1/actions/run`, audited.
 - Sidebar highlights the page you are on (blue bar and background, `aria-current="page"`).
 - Claude adapter for the AI gateway (`mos.ai_gateway.anthropic_adapter`, Anthropic SDK, structured JSON output, server-side refusal fallback) and `build_gateway()`; the daily Action Centre run now writes evidence-only explanations when a key is configured. Model `claude-opus-5-5` (setting `MOS_AI_MODEL`), US$1 cap per run (`MOS_AI_RUN_BUDGET_USD`), cost logged per call.
 - Terraform: empty secret `mos-anthropic-api-key` with runtime read access; the API key is added by hand (infra/terraform/README.md). Without a key, AI stays off.
