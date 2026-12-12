@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { useMemo, useRef, useState } from "react";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import { matches } from "@/lib/googleAds";
 import { fmtWeb, webChange } from "@/lib/website";
@@ -11,6 +10,8 @@ import {
 } from "@/lib/reconciliation";
 import { useSortable, type Column } from "@/components/SortableTable";
 import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/useApi";
+import { LoadingBlock, Refreshing } from "@/components/Spinner";
 
 const TONE = { good: "text-green-700", bad: "text-red-700", neutral: "text-slate-500" };
 const VIEWS = [["overview", "Overview"], ["sales", "Shopify sales channels"], ["ga4", "GA4 channels"]] as const;
@@ -68,7 +69,7 @@ function Trend({ b }: { b: BrandRecon }) {
         <span className="ml-auto flex flex-wrap items-center gap-3 text-xs text-slate-600">
           {series.map((s) => (
             <span key={s.key} className="flex items-center gap-1">
-              <svg width="18" height="6" aria-hidden><line x1="0" x2="18" y1="3" y2="3" stroke={s.color} strokeWidth="2" /></svg>{s.label}
+              <svg width="18" height="6" aria-hidden><line x1="0" x2="18" y1="3" y2="3" style={{ stroke: s.color }} strokeWidth="2" /></svg>{s.label}
             </span>
           ))}
         </span>
@@ -79,12 +80,12 @@ function Trend({ b }: { b: BrandRecon }) {
         </div>
         <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} preserveAspectRatio="none" className="h-40 w-full cursor-crosshair" role="img"
           aria-label={`Shopify, GA4 and Google Ads ${measure} per day`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-          <line x1={0} x2={W} y1={H} y2={H} stroke="#e2e8f0" vectorEffect="non-scaling-stroke" />
+          <line x1={0} x2={W} y1={H} y2={H} className="stroke-slate-200" vectorEffect="non-scaling-stroke" />
           {lines.map((l) => l.segs.map((seg, i) => (
-            <polyline key={`${l.key}${i}`} points={seg.join(" ")} fill="none" stroke={l.color} strokeWidth="2"
+            <polyline key={`${l.key}${i}`} points={seg.join(" ")} fill="none" style={{ stroke: l.color }} strokeWidth="2"
               strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           )))}
-          {hover && <line x1={hover.i * step} x2={hover.i * step} y1={0} y2={H} stroke="#94a3b8" vectorEffect="non-scaling-stroke" />}
+          {hover && <line x1={hover.i * step} x2={hover.i * step} y1={0} y2={H} className="stroke-slate-400" vectorEffect="non-scaling-stroke" />}
         </svg>
       </div>
       {hover && d && (
@@ -286,22 +287,10 @@ function BrandBlock({ b }: { b: BrandRecon }) {
 export default function ConversionPage() {
   const { me, brand } = useSession();
   const [days, setDays] = useState(28);
-  const [data, setData] = useState<Reconciliation | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!me) return;
-    let cancelled = false;
-    const qs = new URLSearchParams({ days: String(days) });
-    if (brand) qs.set("brand_id", brand.id);
-    api<Reconciliation>(`/api/v1/reconciliation?${qs}`).then(
-      (d) => !cancelled && (setData(d), setError(null)),
-      (e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : "Could not load the reconciliation"),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [me, brand, days]);
+  const qs = new URLSearchParams({ days: String(days) });
+  if (brand) qs.set("brand_id", brand.id);
+  const { data, error, loading } = useApi<Reconciliation>(me ? `/api/v1/reconciliation?${qs}` : null, "Could not load the reconciliation");
 
   if (!me) return null;
   return (
@@ -319,8 +308,11 @@ export default function ConversionPage() {
       </div>
       {data && <p className="max-w-4xl text-xs text-slate-400">{data.note}</p>}
       {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {!data && !error && loading && <LoadingBlock />}
+      <Refreshing on={loading && !!data} label="Loading the new period…" />
+      <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
+        {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      </div>
     </section>
   );
 }

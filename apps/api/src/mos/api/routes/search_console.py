@@ -71,6 +71,7 @@ class BrandSearchOut(BaseModel):
     previous_end: dt.date | None
     totals: list[TotalOut]
     daily: list[DayOut]
+    previous_daily: list[DayOut]
     queries: list[StatOut]
     pages: list[StatOut]
     opportunities: list[StatOut]
@@ -138,6 +139,7 @@ async def search_console(
             previous_end=None,
             totals=[],
             daily=[],
+            previous_daily=[],
             queries=[],
             pages=[],
             opportunities=[],
@@ -176,6 +178,8 @@ async def search_console(
                     "previous_end": prev_end,
                     "totals": [TotalOut(**vars(t)) for t in period],
                     "daily": [DayOut(**vars(d)) for d in sc.daily(rows, start, end)],
+                    # Same length as `daily`, so day i of each period lines up on the chart.
+                    "previous_daily": [DayOut(**vars(d)) for d in sc.daily(rows, prev_start, prev_end)],
                     "queries": _stats(sc.top(queries, TOP_N)),
                     "pages": _stats(sc.top(breakdown("page"), TOP_N)),
                     "opportunities": _stats(sc.opportunities(queries, threshold, 25)),

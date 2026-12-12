@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { useState } from "react";
 import { apiPeriod, formatChange, formatValue, SUPPORTED_PERIODS, type BrandSummary, type Kpi, type Summary } from "@/lib/dashboard";
 import { relativeTime } from "@/lib/integrations";
 import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/useApi";
+import { LoadingBlock, Refreshing } from "@/components/Spinner";
 
 const STATUS: Record<Kpi["data_status"], string> = {
   live: "bg-emerald-100 text-emerald-800",
@@ -88,23 +89,11 @@ function BrandBlock({ b }: { b: BrandSummary }) {
 export default function ExecutiveDashboard() {
   const { me, brand } = useSession();
   const [period, setPeriod] = useState("last_30");
-  const [data, setData] = useState<Summary | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const used = apiPeriod(period); // every option offered is supported; this guards a stale value
 
-  useEffect(() => {
-    if (!me) return;
-    let cancelled = false;
-    const qs = new URLSearchParams({ period: used });
-    if (brand) qs.set("brand_id", brand.id);
-    api<Summary>(`/api/v1/dashboard/summary?${qs}`).then(
-      (d) => !cancelled && (setData(d), setError(null)),
-      (e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : "Could not load the dashboard"),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [me, brand, used]);
+  const qs = new URLSearchParams({ period: used });
+  if (brand) qs.set("brand_id", brand.id);
+  const { data, error, loading } = useApi<Summary>(me ? `/api/v1/dashboard/summary?${qs}` : null, "Could not load the dashboard");
 
   if (!me) return null;
   return (
@@ -125,7 +114,11 @@ export default function ExecutiveDashboard() {
         {data && <p className="text-xs text-slate-400">{data.note} Hover a figure for its source and freshness.</p>}
       </div>
       {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {!data && !error && loading && <LoadingBlock />}
+      <Refreshing on={loading && !!data} label="Loading the new period…" />
+      <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
+        {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      </div>
     </section>
   );
 }

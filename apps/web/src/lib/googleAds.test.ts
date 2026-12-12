@@ -32,4 +32,11 @@ describe("googleAds", () => {
     expect(current.map((s) => s.length)).toEqual([1, 1]);
     expect(previous[0].map((p) => p.y)).toEqual([0, 12.5]);
   });
+
+  it("draws search position with the best (lowest) position at the top", () => {
+    const { current, previous, min, max } = chartLines([2, 6], [4, null], 100, 40, true);
+    expect([min, max]).toEqual([2, 6]);
+    expect(current[0].map((p) => p.y)).toEqual([0, 40]);
+    expect(previous[0][0].y).toBe(20);
+  });
 });

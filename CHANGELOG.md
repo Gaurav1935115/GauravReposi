@@ -2,6 +2,11 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Added (light / dark mode, loading indicators)
+- Light / dark / system theme switcher in the top bar, remembered per browser and applied before the page paints (no white flash). Dark mode re-points Tailwind's colour variables, so every page, table and chart follows; chart lines use theme colours instead of fixed hex.
+- Circular progress indicator while data loads on every data page (dashboard, Google Ads, Merchant Center, website, conversion, Search Console, rankings, Action Centre, integrations). Changing the period keeps the old figures dimmed with a "Loading the new period" spinner instead of leaving stale numbers looking current. Shared `useApi` hook.
+### Changed (SEO chart)
+- Search Console trend now shows values in a tooltip at the pointer, with the previous period as a dotted line (API adds `previous_daily`). Average position is drawn best-at-top and the comparison says "better" or "worse".
 ### Fixed (Action Centre rules on BigQuery)
 - The Action Centre run failed on real BigQuery with "Aggregations of aggregations are not allowed": the low-CTR-queries and wasted-search-terms queries used column names that BigQuery resolved to their own SELECT aliases. Columns are now table-qualified (checked against staging); `top_page` ignores null pages.
 - A failed run now shows a short reason for Google API errors (e.g. the BigQuery message) under Run now.

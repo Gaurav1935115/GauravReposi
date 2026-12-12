@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { api, ApiError } from "@/lib/api";
 import { relativeTime, STATUS_STYLE } from "@/lib/integrations";
 import {
   filterAndSort, movementLabel, rankLabel, sparkPoints,
   type BrandRanks, type Filter, type KeywordRank, type Rankings,
 } from "@/lib/rankings";
 import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/useApi";
+import { LoadingBlock, Refreshing } from "@/components/Spinner";
 import { SearchConsoleTab } from "./SearchConsoleTab";
 import { useSortable, type Column } from "@/components/SortableTable";
 
@@ -22,7 +23,7 @@ function Spark({ k }: { k: KeywordRank }) {
   return (
     <svg width="80" height="20" viewBox="-1 -1 82 22" role="img" aria-label="Position history">
       <title>{title}</title>
-      <polyline points={pts} fill="none" stroke="#2563eb" strokeWidth="1.5" />
+      <polyline points={pts} fill="none" className="stroke-blue-600" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -141,22 +142,10 @@ function BrandBlock({ b }: { b: BrandRanks }) {
 function RankingsTab() {
   const { me, brand } = useSession();
   const [days, setDays] = useState(30);
-  const [data, setData] = useState<Rankings | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!me) return;
-    let cancelled = false;
-    const qs = new URLSearchParams({ days: String(days) });
-    if (brand) qs.set("brand_id", brand.id);
-    api<Rankings>(`/api/v1/rankings?${qs}`).then(
-      (d) => !cancelled && (setData(d), setError(null)),
-      (e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : "Could not load rankings"),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [me, brand, days]);
+  const qs = new URLSearchParams({ days: String(days) });
+  if (brand) qs.set("brand_id", brand.id);
+  const { data, error, loading } = useApi<Rankings>(me ? `/api/v1/rankings?${qs}` : null, "Could not load rankings");
 
   return (
     <div className="space-y-6">
@@ -169,7 +158,11 @@ function RankingsTab() {
         </select>
       </div>
       {error && <p role="status" className="text-sm text-red-700">{error}</p>}
-      {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      {!data && !error && loading && <LoadingBlock />}
+      <Refreshing on={loading && !!data} label="Loading the new period…" />
+      <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
+        {data?.brands.map((b) => <BrandBlock key={b.brand_id} b={b} />)}
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@ _Last updated: 2026-12-12 13:30 IST_
 Earlier: **Phase 1 — Sprint 2 (integration hub + Shopify)** merged to `main` on 2026-12-11, with Sprint 1 (sign-in, sessions, RBAC admin) and the Next.js 16 fix. Shopify Dev Dashboard (client-credentials) auth merged. Staging infrastructure (Terraform + deploy workflow) in review; deploys stay off until `STAGING_DEPLOY_ENABLED` is set.
 
 ## Done
+- 12 Dec: light/dark theme switcher, loading spinners on all data pages, SEO chart tooltip with previous period.
 - Environment inspected (see API_INTEGRATIONS.md §1).
 - Documentation set drafted.
 
