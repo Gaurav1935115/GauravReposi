@@ -3,7 +3,7 @@ import {
   AlertTriangle, Anchor, BadgeCheck, Bot, BookA, ClipboardList, FileSearch, FileText, Globe2, GraduationCap,
   History, KeyRound, Layers, LayoutGrid, Link2, Link2Off, Megaphone, MessageSquareQuote, MonitorSmartphone,
   Package, PenLine, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, Store, Swords, Target, TextSearch,
-  TrendingDown, TrendingUp, Trophy, Crosshair, Radar, Users, Route, Shuffle, BarChart3, Flag, LogIn,
+  TrendingDown, TrendingUp, Trophy, Crosshair, Radar, Users, Route, Shuffle, BarChart3, Flag, LogIn, Heading, AlignLeft, Library, Wand2,
 } from "lucide-react";
 
 /** One icon per sub-tab, keyed by the tab's key. The same key means the same thing on every page. */
@@ -37,6 +37,11 @@ const ICONS: Record<string, LucideIcon> = {
   issues: AlertTriangle,
   products: Package,
   performance: TrendingUp,
+  // creative
+  library: Library,
+  headlines: Heading,
+  descriptions: AlignLeft,
+  copy: Wand2,
   // backlinks
   gap: Link2Off,
   // competitors
