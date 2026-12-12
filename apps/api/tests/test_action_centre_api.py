@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 import psycopg
@@ -174,7 +175,7 @@ async def test_rerun_adds_explanations_to_items_created_without_ai() -> None:
     fake = Fake([reply("The data in this item shows a change worth checking before acting on it.")] * 2)
     async with SessionLocal() as db:
         out = await run(db, reader(), NOW, gateway=gw(fake))
-        assert out == {"created": 0, "updated": 2, "expired": 0}
+        assert out == {"created": 0, "updated": 2, "expired": 0, "explained": 2}
         recs = (await db.scalars(select(Recommendation))).all()
     assert all(r.explanation for r in recs)
 
@@ -228,3 +229,27 @@ def test_run_now_queues_once_and_needs_approver(monkeypatch: pytest.MonkeyPatch)
     finally:
         app.dependency_overrides.pop(actions_routes.state_store, None)
     assert audits() == before + 1
+
+
+async def test_provider_error_does_not_stop_the_run() -> None:
+    from mos.ai_gateway.gateway import Gateway, Route, Tier
+
+    class Broken:
+        name = "broken"
+
+        async def complete(self, **kw: Any) -> Any:
+            raise RuntimeError("401 from provider")
+
+    g = Gateway(
+        {"broken": Broken()}, {Tier.STANDARD: [Route("broken", "m")]}, budget_remaining_usd=Decimal("1")
+    )  # type: ignore[dict-item]
+    async with SessionLocal() as db:
+        out = await run(db, reader(), NOW, gateway=g)
+    assert out == {
+        "created": 2,
+        "updated": 0,
+        "expired": 0,
+        "explained": 0,
+        "ai_errors": 2,
+        "ai_error": "RuntimeError",
+    }

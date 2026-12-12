@@ -79,6 +79,8 @@ class Gateway:
         self.max_retries = max_retries
         self._cache: dict[str, BaseModel] = {}
         self.ledger: list[ProviderResult] = []
+        # Error class names from callers that gave up on an item (never messages: they may echo input).
+        self.errors: list[str] = []
 
     @staticmethod
     def cache_key(tier: Tier, system: str, user: str, schema: type[BaseModel]) -> str:

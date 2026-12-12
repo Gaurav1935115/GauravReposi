@@ -48,7 +48,7 @@ async def run(
     """`gateway` is optional: without one, items are stored with no AI explanation."""
     now = now or datetime.now(UTC)
     brands = (await db.scalars(select(Brand).where(Brand.active))).all()
-    created = updated = 0
+    created = updated = explained = 0
     for brand in brands:
         today = now.astimezone(ZoneInfo(brand.timezone or "UTC")).date()
         for c in candidates_for(brand, reader, today):
@@ -74,6 +74,7 @@ async def run(
                 )
                 if gateway is not None and (written := await explain(gateway, c)) is not None:
                     rec.explanation, rec.explanation_model = written
+                    explained += 1
                 db.add(rec)
                 await db.flush()
                 audit.record(
@@ -94,6 +95,7 @@ async def run(
                 if existing.explanation is None and gateway is not None:
                     if (written := await explain(gateway, c)) is not None:
                         existing.explanation, existing.explanation_model = written
+                        explained += 1
                 updated += 1
     expired = await db.execute(
         update(Recommendation)
@@ -101,4 +103,11 @@ async def run(
         .values(status="expired")
     )
     await db.commit()
-    return {"created": created, "updated": updated, "expired": expired.rowcount or 0}  # type: ignore[attr-defined]
+    out: dict[str, Any] = {"created": created, "updated": updated, "expired": expired.rowcount or 0}  # type: ignore[attr-defined]
+    if gateway is not None:
+        # Only reported when AI is on, so the result says whether explanations were written or why not.
+        out["explained"] = explained
+        if gateway.errors:
+            out["ai_errors"] = len(gateway.errors)
+            out["ai_error"] = max(set(gateway.errors), key=gateway.errors.count)
+    return out
