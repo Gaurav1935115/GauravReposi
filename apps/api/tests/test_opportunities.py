@@ -61,6 +61,9 @@ def test_competitor_ai_and_link_rules() -> None:
     assert g.key == "europe esim" and g.est_visits == 600.0 and g.effort == "high" and g.priority == "medium"
     assert g.action.startswith("No page ranks yet; Airalo #2, Holafly #4")
     assert b.est_visits == 2000 * (0.15 - 0.02) and b.position == 9 and b.market == "Canada|fr"
+    assert "You rank #9;" in b.action
+    b2 = oa.competitor_keywords([{**behind, "our_url": "https://etravelsim.com/uk"}], "UK", "UK", "en")[0]
+    assert b2.action.startswith("You rank #9 with https://etravelsim.com/uk;")
     answers = [
         {"prompt_text": "best esim for japan", "engine": "chatgpt", "mentioned": False,
          "brands_in_order": ["Airalo", "Holafly"], "error": None},
@@ -158,6 +161,7 @@ async def test_refresh_and_api(clean_db: list[tuple[Any, ...]]) -> None:
     assert counts == {"search_near_miss": 2, "competitor_gap": 1, "ai_answer_gap": 1, "link_gap": 1}
     by = {x["title"]: x for x in a["opportunities"]}
     assert by["europe esim"]["market"] == "United States" and by["europe esim"]["est_visits"] == 600.0
+    assert by["japan esim"]["ranking_page"] == "/p" and by["europe esim"]["ranking_page"] is None
     assert by["best esim for japan"]["est_visits"] is None and by["travelblog.com"]["kind"] == "link_gap"
     assert all(x["is_new"] and x["status"] == "open" for x in a["opportunities"])
     assert a["opportunities"][0]["priority"] == "high"

@@ -45,6 +45,7 @@ class OpportunityOut(BaseModel):
     est_visits: float | None  # ESTIMATE
     demand: int | None
     position: float | None
+    ranking_page: str | None  # the brand's page ranking today (Search Console top page / DataForSEO URL)
     effort: str
     priority: str
     evidence: dict[str, Any]
@@ -109,6 +110,12 @@ def _can_triage(principal: Principal, brand_id: uuid.UUID) -> bool:
     return principal.can("actions.propose", brand_id) or principal.can("content.edit", brand_id)
 
 
+def _page(o: Opportunity) -> str | None:
+    ev = o.evidence or {}
+    page = ev.get("top_page") if o.kind == "search_near_miss" else ev.get("our_url")
+    return str(page) if page else None
+
+
 def _out(o: Opportunity, now: datetime, content: dict[uuid.UUID, str]) -> OpportunityOut:
     snoozed = o.status == "snoozed" and o.snoozed_until is not None and o.snoozed_until > now
     shown = "open" if o.status == "snoozed" and not snoozed else o.status
@@ -122,6 +129,7 @@ def _out(o: Opportunity, now: datetime, content: dict[uuid.UUID, str]) -> Opport
         est_visits=o.est_visits,
         demand=o.demand,
         position=o.position,
+        ranking_page=_page(o),
         effort=o.effort,
         priority=o.priority,
         evidence=o.evidence or {},

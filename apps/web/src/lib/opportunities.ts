@@ -12,6 +12,7 @@ export type Opportunity = {
   est_visits: number | null; // ESTIMATE
   demand: number | null;
   position: number | null;
+  ranking_page: string | null;
   effort: "low" | "medium" | "high";
   priority: "high" | "medium" | "low";
   evidence: Record<string, unknown>;

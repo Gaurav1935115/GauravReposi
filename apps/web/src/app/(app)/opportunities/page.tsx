@@ -77,6 +77,20 @@ function Actions({ o, d, onChange }: { o: Opportunity; d: Opportunities; onChang
   );
 }
 
+/** The brand's page ranking today, shortened to its path, linked when it is a full URL. */
+function RankingPage({ o }: { o: Opportunity }) {
+  if (o.kind === "link_gap" || o.kind === "ai_answer_gap") return <span className="text-slate-400">–</span>;
+  if (!o.ranking_page) return <span className="text-slate-400" title={o.position === null ? "Not ranking yet" : "Page not reported"}>{o.position === null ? "none yet" : "–"}</span>;
+  let label = o.ranking_page;
+  try {
+    const u = new URL(o.ranking_page);
+    label = u.pathname === "/" ? u.host : u.pathname;
+  } catch {
+    return <span title={o.ranking_page}>{label}</span>;
+  }
+  return <a href={o.ranking_page} target="_blank" rel="noopener noreferrer nofollow" title={o.ranking_page} className="text-blue-700 hover:underline">{label}</a>;
+}
+
 function Queue({ d, onChange }: { d: Opportunities; onChange: (msg?: string) => void }) {
   const [f, setF] = useState<Filters>(DEFAULT_FILTERS);
   const set = (p: Partial<Filters>) => setF((x) => ({ ...x, ...p }));
@@ -90,6 +104,7 @@ function Queue({ d, onChange }: { d: Opportunities; onChange: (msg?: string) => 
     { key: "est", label: "Est. extra visits / month", csv: "Estimated extra visits per month", value: (o) => o.est_visits, className: "px-2 text-right" },
     { key: "demand", label: "Demand / month", value: (o) => o.demand, className: "px-2 text-right" },
     { key: "pos", label: "Your position", value: (o) => o.position, first: "asc", className: "px-2 text-right" },
+    { key: "page", label: "Your ranking page", value: (o) => o.ranking_page, className: "px-2" },
     { key: "effort", label: "Effort", value: (o) => ({ low: 1, medium: 2, high: 3 })[o.effort], exportValue: (o) => o.effort, first: "asc", className: "px-2" },
     { key: "status", label: "Status", value: (o) => o.status, className: "px-2" },
     { key: "actions", label: "Actions", className: "px-3" },
@@ -138,6 +153,7 @@ function Queue({ d, onChange }: { d: Opportunities; onChange: (msg?: string) => 
                   <td className="px-2 py-2 text-right">{o.est_visits === null ? <span className="text-xs text-slate-400" title="No visit estimate for this type">n/a</span> : <span title="Estimate">~{whole(o.est_visits)}</span>}</td>
                   <td className="px-2 py-2 text-right">{whole(o.demand)}</td>
                   <td className="px-2 py-2 text-right">{o.position === null ? "–" : o.position.toFixed(o.position % 1 ? 1 : 0)}</td>
+                  <td className="max-w-56 break-all px-2 py-2 text-xs"><RankingPage o={o} /></td>
                   <td className="px-2 py-2 text-xs capitalize">{o.effort}</td>
                   <td className="px-2 py-2 text-xs">{STATUS_LABEL[o.status] ?? o.status}{o.snoozed_until && <span className="block text-slate-400">until {day(o.snoozed_until)}</span>}</td>
                   <td className="px-3 py-2"><Actions o={o} d={d} onChange={onChange} /></td>

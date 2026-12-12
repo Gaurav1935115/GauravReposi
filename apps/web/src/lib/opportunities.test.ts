@@ -3,7 +3,7 @@ import { DEFAULT_FILTERS, matches, summary, type Opportunity } from "./opportuni
 
 const o = (p: Partial<Opportunity>): Opportunity => ({
   id: "1", kind: "search_near_miss", kind_label: "", market: "", title: "japan esim", action: "Improve /p", est_visits: 100,
-  demand: 1000, position: 6, effort: "low", priority: "high", evidence: {}, source: "", status: "open", snoozed_until: null,
+  demand: 1000, position: 6, ranking_page: null, effort: "low", priority: "high", evidence: {}, source: "", status: "open", snoozed_until: null,
   content_piece_id: null, content_status: null, first_seen_at: "", last_seen_at: "", is_new: false, ...p,
 });
 

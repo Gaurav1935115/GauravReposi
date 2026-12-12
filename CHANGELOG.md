@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; dates in IST.
 
 ## [Unreleased]
+### Changed (Opportunities: ranking page)
+- The queue shows "Your ranking page" for search opportunities: the page Search Console reports for a near-miss query, or the URL DataForSEO found ranking for an outranked keyword ("none yet" for gap keywords where nothing ranks). Outranked keywords also name the page in their action text.
 ### Added (Opportunities v1: organic growth queue)
 - Opportunities page: one ranked queue built from data already stored (no paid API calls): Search Console near misses (queries at positions 4-20 with real demand, last 28 complete days), competitor keywords (gap and outranked keywords from the latest check of each tracked market and language), AI answer gaps (prompts where assistants named a competitor but not the brand) and link gaps (sites linking to 2+ competitors, likely spam left out). Each shows priority, the suggested action, market, demand, position, effort and, for search opportunities, an **estimated** extra visits a month (demand × assumed click-through-rate gain; the assumptions are printed on the page). Filters are dropdowns (status, type, priority, market) plus search and "new this week"; sortable, exportable, 50 rows per page.
 - Create brief starts a Content Studio article with the opportunity's evidence in its notes (content.edit); Snooze 2 weeks, Done, Dismiss and Reopen (actions.propose or content.edit). Rebuilt daily at 10:30 IST and by Refresh now; opportunities that leave their source's data become "resolved", dismissed ones stay dismissed, snoozed ones reopen. `GET /api/v1/opportunities`, `POST /refresh`, `POST /{id}/status`, `POST /{id}/brief`; migration 0013; every change audited (D22).
